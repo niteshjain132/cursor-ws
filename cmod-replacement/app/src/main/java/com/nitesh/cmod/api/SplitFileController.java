@@ -1,5 +1,6 @@
 package com.nitesh.cmod.api;
 
+import com.nitesh.cmod.dto.ApiDtos.SplitContentPage;
 import com.nitesh.cmod.dto.ApiDtos.SplitFileResponse;
 import com.nitesh.cmod.service.SplitFileService;
 import java.time.LocalDate;
@@ -66,5 +67,12 @@ public class SplitFileController {
         .header("X-GCS-URI", splitFileService.gcsUriFor(id))
         .contentType(splitFileService.mediaTypeFor(id))
         .body(resource);
+  }
+
+  /** JSON content page for the Navigator preview modal (paginated when pageCount &gt; 20). */
+  @GetMapping("/{id}/content")
+  public SplitContentPage content(
+      @PathVariable String id, @RequestParam(defaultValue = "1") int page) {
+    return splitFileService.contentPage(id, page);
   }
 }

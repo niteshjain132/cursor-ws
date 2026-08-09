@@ -64,6 +64,7 @@ if (themeToggle) {
 
 const tabs = document.querySelectorAll(".tab");
 const panels = {
+  dashboard: document.getElementById("panel-dashboard"),
   onboard: document.getElementById("panel-onboard"),
   upload: document.getElementById("panel-upload"),
   splits: document.getElementById("panel-splits"),
@@ -81,6 +82,7 @@ tabs.forEach((tab) => {
       panel.classList.toggle("active", active);
       panel.hidden = !active;
     });
+    if (id === "dashboard") refreshDashboard();
     if (id === "onboard") refreshConfigs();
     if (id === "upload") populateReportSelect();
     if (id === "splits") refreshSplits();
@@ -412,6 +414,10 @@ async function refreshSplits() {
   empty.hidden = splits.length > 0;
   splits.forEach((s) => {
     const tr = document.createElement("tr");
+    tr.classList.add("clickable-row");
+    tr.dataset.splitId = s.id;
+    tr.tabIndex = 0;
+    tr.title = "Click to preview";
     const gcs = s.gcsPath || "";
     const gcsShort = gcs.length > 48 ? gcs.slice(0, 45) + "…" : gcs;
     const formatLabel = displayFormat(s.sourceFormat, s.gcsPath, s.sourceFileName);
@@ -425,11 +431,212 @@ async function refreshSplits() {
       <td>${s.pageCount ?? ""}</td>
       <td>${s.recordCount ?? ""}</td>
       <td><code title="${escapeHtml(gcs)}">${escapeHtml(gcsShort)}</code></td>
-      <td><a href="/api/splits/${encodeURIComponent(s.id)}/download">Download</a></td>
+      <td>
+        <div class="row-actions">
+          <button type="button" data-action="preview" data-id="${escapeHtml(s.id)}">View</button>
+          <a href="/api/splits/${encodeURIComponent(s.id)}/download">Download</a>
+        </div>
+      </td>
     `;
     tbody.appendChild(tr);
   });
 }
+
+document.querySelector("#splits-table tbody").addEventListener("click", (e) => {
+  if (e.target.closest("a")) return;
+  const previewBtn = e.target.closest("button[data-action='preview']");
+  const row = e.target.closest("tr[data-split-id]");
+  const id = previewBtn?.dataset.id || row?.dataset.splitId;
+  if (id) openPreview(id, 1);
+});
+
+document.querySelector("#splits-table tbody").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const row = e.target.closest("tr[data-split-id]");
+  if (!row) return;
+  e.preventDefault();
+  openPreview(row.dataset.splitId, 1);
+});
+
+/* Preview modal */
+const previewState = { id: null, page: 1, totalPages: 1, objectUrl: null };
+
+function closePreview() {
+  const modal = document.getElementById("preview-modal");
+  modal.hidden = true;
+  document.body.classList.remove("modal-open");
+  if (previewState.objectUrl) {
+    URL.revokeObjectURL(previewState.objectUrl);
+    previewState.objectUrl = null;
+  }
+  previewState.id = null;
+}
+
+async function openPreview(id, page) {
+  const modal = document.getElementById("preview-modal");
+  const textEl = document.getElementById("preview-text");
+  const htmlEl = document.getElementById("preview-html");
+  const pdfEl = document.getElementById("preview-pdf");
+  const errEl = document.getElementById("preview-error");
+  const pager = document.getElementById("preview-pager");
+  const meta = document.getElementById("preview-meta");
+  const title = document.getElementById("preview-title");
+  const download = document.getElementById("preview-download");
+
+  textEl.hidden = true;
+  htmlEl.hidden = true;
+  pdfEl.hidden = true;
+  errEl.hidden = true;
+  pager.hidden = true;
+  textEl.textContent = "";
+  htmlEl.removeAttribute("srcdoc");
+  pdfEl.removeAttribute("src");
+
+  if (previewState.objectUrl) {
+    URL.revokeObjectURL(previewState.objectUrl);
+    previewState.objectUrl = null;
+  }
+
+  previewState.id = id;
+  previewState.page = page || 1;
+  modal.hidden = false;
+  document.body.classList.add("modal-open");
+  download.href = `/api/splits/${encodeURIComponent(id)}/download`;
+
+  try {
+    const data = await api(`/api/splits/${encodeURIComponent(id)}/content?page=${previewState.page}`);
+    previewState.totalPages = data.totalPages || 1;
+    previewState.page = data.page || 1;
+
+    title.textContent = `${data.reportId || "Report"} · firm ${data.firmId || "—"}`;
+    meta.textContent = [
+      displayFormat(data.sourceFormat),
+      `${data.pageCount || 1} page(s) in file`,
+      data.gcsPath || "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+    const showPager = (data.paginated && previewState.totalPages > 1) || previewState.totalPages > 20;
+    pager.hidden = !showPager;
+    document.getElementById("preview-page-label").textContent =
+      `Page ${previewState.page} of ${previewState.totalPages}`;
+    document.getElementById("preview-prev").disabled = previewState.page <= 1;
+    document.getElementById("preview-next").disabled =
+      previewState.page >= previewState.totalPages;
+
+    const fmt = String(data.sourceFormat || "").toLowerCase();
+    if (fmt === "pdf" || (data.contentType || "").includes("pdf")) {
+      const res = await fetch(`/api/splits/${encodeURIComponent(id)}/preview`);
+      if (!res.ok) throw new Error("Unable to load PDF preview");
+      const blob = await res.blob();
+      previewState.objectUrl = URL.createObjectURL(blob);
+      pdfEl.src = previewState.objectUrl + (showPager ? `#page=${previewState.page}` : "");
+      pdfEl.hidden = false;
+    } else if (fmt === "html" || (data.contentType || "").includes("html")) {
+      htmlEl.srcdoc = data.content || "";
+      htmlEl.hidden = false;
+    } else {
+      textEl.textContent = data.content || "";
+      textEl.hidden = false;
+    }
+  } catch (err) {
+    errEl.hidden = false;
+    errEl.textContent = err.message || "Preview failed";
+  }
+}
+
+document.querySelectorAll("[data-close-preview]").forEach((el) => {
+  el.addEventListener("click", closePreview);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !document.getElementById("preview-modal").hidden) {
+    closePreview();
+  }
+});
+document.getElementById("preview-prev")?.addEventListener("click", () => {
+  if (previewState.id && previewState.page > 1) {
+    openPreview(previewState.id, previewState.page - 1);
+  }
+});
+document.getElementById("preview-next")?.addEventListener("click", () => {
+  if (previewState.id && previewState.page < previewState.totalPages) {
+    openPreview(previewState.id, previewState.page + 1);
+  }
+});
+
+/* Dashboard */
+async function refreshDashboard() {
+  const stats = await api("/api/dashboard/stats");
+  const kpis = document.getElementById("dashboard-kpis");
+  kpis.innerHTML = [
+    kpi("Jobs total", stats.jobsTotal, ""),
+    kpi("Succeeded", stats.jobsCompleted, "ok"),
+    kpi("Failed", stats.jobsFailed, stats.jobsFailed > 0 ? "warn" : ""),
+    kpi("Running", stats.jobsRunning, ""),
+    kpi("Success rate", `${stats.successRate}%`, "ok"),
+    kpi("Processed files", stats.splitsTotal, ""),
+    kpi("Pages indexed", stats.pagesTotal, ""),
+    kpi("Records", stats.recordsTotal, ""),
+    kpi("Last 24h files", stats.splitsLast24h, ""),
+    kpi("Last 24h jobs", stats.jobsLast24h, ""),
+    kpi("Configs", `${stats.configsEnabled}/${stats.configsTotal}`, ""),
+  ].join("");
+
+  renderBarList("dash-by-format", stats.splitsByFormat || [], "format");
+  renderBarList("dash-by-report", stats.splitsByReport || [], "report");
+
+  const tbody = document.querySelector("#dash-jobs-table tbody");
+  const empty = document.getElementById("dash-jobs-empty");
+  tbody.innerHTML = "";
+  const jobs = stats.recentJobs || [];
+  empty.hidden = jobs.length > 0;
+  jobs.forEach((j) => {
+    const tr = document.createElement("tr");
+    const statusClass =
+      j.status === "COMPLETED" ? "pill-ok" : j.status === "FAILED" ? "pill-warn" : "pill-muted";
+    const msg = j.message || "";
+    const msgShort = msg.length > 72 ? msg.slice(0, 69) + "…" : msg;
+    tr.innerHTML = `
+      <td><span class="status-pill ${statusClass}">${escapeHtml(j.status || "")}</span></td>
+      <td>${escapeHtml(j.reportId || "")}</td>
+      <td><code title="${escapeHtml(j.sourceFileName || "")}">${escapeHtml(j.sourceFileName || "")}</code></td>
+      <td>${j.splitCount ?? 0}</td>
+      <td>${j.startedAt ? new Date(j.startedAt).toLocaleString() : ""}</td>
+      <td title="${escapeHtml(msg)}">${escapeHtml(msgShort)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function kpi(label, value, tone) {
+  return `<article class="kpi ${tone}">
+    <p class="kpi-label">${escapeHtml(label)}</p>
+    <p class="kpi-value">${escapeHtml(String(value))}</p>
+  </article>`;
+}
+
+function renderBarList(elementId, items, kind) {
+  const el = document.getElementById(elementId);
+  if (!items.length) {
+    el.innerHTML = `<p class="muted">No ${kind} data yet.</p>`;
+    return;
+  }
+  const max = Math.max(...items.map((i) => i.count), 1);
+  el.innerHTML = items
+    .map(
+      (i) => `<div class="bar-row">
+        <span class="bar-name">${escapeHtml(i.name)}</span>
+        <span class="bar-track"><span class="bar-fill" style="width:${(i.count / max) * 100}%"></span></span>
+        <span class="bar-count">${i.count}</span>
+      </div>`
+    )
+    .join("");
+}
+
+document.getElementById("refresh-dashboard")?.addEventListener("click", () => {
+  refreshDashboard().catch(console.error);
+});
 
 function displayFormat(sourceFormat, gcsPath, sourceFileName) {
   const raw = (sourceFormat || "").trim().toUpperCase();
@@ -453,5 +660,6 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+refreshDashboard().catch(console.error);
 refreshConfigs().catch(console.error);
 document.getElementById("config-json").value = JSON.stringify(sampleConfigFor("TEXT"), null, 2);
