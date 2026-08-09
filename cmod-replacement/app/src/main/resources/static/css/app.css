@@ -377,6 +377,46 @@ textarea:focus {
   border: 1px solid var(--border);
 }
 
+.edit-banner {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.55rem;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.row-actions button {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+}
+
+.row-actions button:hover {
+  text-decoration: underline;
+}
+
+.row-actions button.danger {
+  color: var(--danger, #b42318);
+}
+
+#configs-table tr.editing-row td {
+  background: var(--accent-soft);
+}
+
 
 .btn {
   font-family: var(--font-body);

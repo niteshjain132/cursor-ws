@@ -107,8 +107,66 @@ async function api(path, options = {}) {
   return body;
 }
 
+let editingConfigKey = null; // "reportId::format" while editing
+let cachedConfigs = [];
+
+function configToEditableJson(c) {
+  const format = String(c.format || "").toUpperCase();
+  const base = {
+    reportId: c.reportId,
+    format,
+    name: c.name || "",
+    description: c.description || "",
+    enabled: c.enabled !== false,
+  };
+  if (format === "CSV") {
+    base.splitColumnName = c.splitColumnName || "firm_id";
+    if (c.outputSplitFilenamePattern) {
+      base.outputSplitFilenamePattern = c.outputSplitFilenamePattern;
+    }
+    return base;
+  }
+  base.headerPattern = c.headerPattern || "";
+  base.businessDatePattern = c.businessDatePattern || "";
+  base.pagePattern = c.pagePattern || "";
+  base.firmMetadataPattern = c.firmMetadataPattern || "";
+  base.dateFormat = c.dateFormat || "MM/dd/yyyy";
+  return base;
+}
+
+function setConfigEditMode(config) {
+  const banner = document.getElementById("config-edit-banner");
+  const cancel = document.getElementById("cancel-config-edit");
+  const saveBtn = document.getElementById("save-config-btn");
+  if (!config) {
+    editingConfigKey = null;
+    if (banner) {
+      banner.hidden = true;
+      banner.textContent = "";
+    }
+    if (cancel) cancel.hidden = true;
+    if (saveBtn) saveBtn.textContent = "Save configuration";
+    return;
+  }
+  editingConfigKey = `${config.reportId}::${config.format}`;
+  document.getElementById("config-json").value = JSON.stringify(
+    configToEditableJson(config),
+    null,
+    2
+  );
+  if (banner) {
+    banner.hidden = false;
+    banner.textContent = `Editing ${config.reportId} / ${config.format}. Save to update this configuration.`;
+  }
+  if (cancel) cancel.hidden = false;
+  if (saveBtn) saveBtn.textContent = "Update configuration";
+  document.getElementById("config-json").scrollIntoView({ behavior: "smooth", block: "center" });
+  document.getElementById("config-json").focus();
+}
+
 async function refreshConfigs() {
   const configs = await api("/api/configs");
+  cachedConfigs = configs;
   const tbody = document.querySelector("#configs-table tbody");
   tbody.innerHTML = "";
   configs
@@ -119,16 +177,74 @@ async function refreshConfigs() {
     })
     .forEach((c) => {
       const tr = document.createElement("tr");
+      const key = `${c.reportId}::${c.format}`;
+      tr.dataset.configKey = key;
+      if (editingConfigKey === key) {
+        tr.classList.add("editing-row");
+      }
       tr.innerHTML = `
       <td>${escapeHtml(c.reportId)}</td>
       <td><span class="format-badge">${escapeHtml(c.format || "")}</span></td>
       <td>${escapeHtml(c.name || "")}</td>
       <td>${c.enabled ? "yes" : "no"}</td>
       <td>${c.updatedAt ? new Date(c.updatedAt).toLocaleString() : ""}</td>
+      <td>
+        <div class="row-actions">
+          <button type="button" data-action="edit" data-key="${escapeHtml(key)}">Edit</button>
+          <button type="button" class="danger" data-action="delete" data-key="${escapeHtml(key)}">Delete</button>
+        </div>
+      </td>
     `;
       tbody.appendChild(tr);
     });
 }
+
+document.querySelector("#configs-table tbody").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+  const key = btn.dataset.key || "";
+  const [reportId, format] = key.split("::");
+  const config = cachedConfigs.find(
+    (c) => c.reportId === reportId && String(c.format).toUpperCase() === String(format).toUpperCase()
+  );
+  const status = document.getElementById("config-status");
+
+  if (btn.dataset.action === "edit") {
+    if (!config) {
+      showStatus(status, "Configuration not found", "error");
+      return;
+    }
+    setConfigEditMode(config);
+    showStatus(status, `Loaded ${reportId} / ${format} for editing`, "ok");
+    return;
+  }
+
+  if (btn.dataset.action === "delete") {
+    if (!reportId || !format) return;
+    const ok = window.confirm(`Delete configuration ${reportId} / ${format}?`);
+    if (!ok) return;
+    try {
+      await api(`/api/configs/${encodeURIComponent(reportId)}/${encodeURIComponent(format)}`, {
+        method: "DELETE",
+      });
+      if (editingConfigKey === key) {
+        setConfigEditMode(null);
+      }
+      showStatus(status, `Deleted ${reportId} / ${format}`, "ok");
+      await refreshConfigs();
+      await populateReportSelect();
+    } catch (err) {
+      showStatus(status, err.message, "error");
+    }
+  }
+});
+
+document.getElementById("cancel-config-edit")?.addEventListener("click", () => {
+  setConfigEditMode(null);
+  const format = document.getElementById("sample-format").value || "TEXT";
+  document.getElementById("config-json").value = JSON.stringify(sampleConfigFor(format), null, 2);
+  showStatus(document.getElementById("config-status"), "Edit cancelled", "ok");
+});
 
 async function populateReportSelect() {
   const configs = await api("/api/configs");
@@ -149,6 +265,7 @@ async function populateReportSelect() {
 }
 
 document.getElementById("load-sample-config").addEventListener("click", () => {
+  setConfigEditMode(null);
   const format = document.getElementById("sample-format").value || "TEXT";
   document.getElementById("config-json").value = JSON.stringify(sampleConfigFor(format), null, 2);
 });
@@ -156,6 +273,7 @@ document.getElementById("load-sample-config").addEventListener("click", () => {
 document.getElementById("config-file").addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
+  setConfigEditMode(null);
   document.getElementById("config-json").value = await file.text();
 });
 
@@ -179,12 +297,18 @@ document.getElementById("config-form").addEventListener("submit", async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(parsed),
     });
+    const wasEdit =
+      editingConfigKey === `${saved.reportId}::${saved.format}` || editingConfigKey != null;
+    setConfigEditMode(null);
     showStatus(
       status,
-      `Saved configuration for ${saved.reportId} / ${saved.format}`,
+      wasEdit
+        ? `Updated configuration for ${saved.reportId} / ${saved.format}`
+        : `Saved configuration for ${saved.reportId} / ${saved.format}`,
       "ok"
     );
     await refreshConfigs();
+    await populateReportSelect();
   } catch (err) {
     showStatus(status, err.message, "error");
   }

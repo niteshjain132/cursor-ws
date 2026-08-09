@@ -71,10 +71,12 @@
               The same report ID can exist once per format — never one config covering all formats.
               CSV configs only need <code>splitColumnName</code> and an optional
               <code>outputSplitFilenamePattern</code> — not TEXT regex patterns.
+              Use <strong>Edit</strong> on an onboarded row to update an existing config.
             </p>
           </header>
 
           <form id="config-form" class="stack panel-body">
+            <p id="config-edit-banner" class="edit-banner" hidden></p>
             <label class="file-drop">
               <span class="file-drop-title">JSON configuration file</span>
               <span class="file-drop-hint">Drop a file here or choose from disk</span>
@@ -97,7 +99,10 @@
               <button type="button" id="load-sample-config" class="btn ghost">
                 Load POS591 sample
               </button>
-              <button type="submit" class="btn primary">Save configuration</button>
+              <button type="button" id="cancel-config-edit" class="btn ghost" hidden>
+                Cancel edit
+              </button>
+              <button type="submit" id="save-config-btn" class="btn primary">Save configuration</button>
             </div>
           </form>
 
@@ -114,6 +119,7 @@
                     <th>Name</th>
                     <th>Enabled</th>
                     <th>Updated</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody></tbody>
