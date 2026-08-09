@@ -23,6 +23,36 @@ const SAMPLE_CONFIG = {
   enabled: true,
 };
 
+/* Theme */
+const themeToggle = document.getElementById("theme-toggle");
+
+function getTheme() {
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+function setTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  try {
+    localStorage.setItem("cmod-theme", next);
+  } catch (_) {
+    /* ignore */
+  }
+  if (themeToggle) {
+    themeToggle.setAttribute(
+      "aria-label",
+      next === "dark" ? "Switch to light theme" : "Switch to dark theme"
+    );
+  }
+}
+
+if (themeToggle) {
+  themeToggle.addEventListener("click", () => {
+    setTheme(getTheme() === "dark" ? "light" : "dark");
+  });
+  setTheme(getTheme());
+}
+
 const tabs = document.querySelectorAll(".tab");
 const panels = {
   onboard: document.getElementById("panel-onboard"),
@@ -117,7 +147,7 @@ document.getElementById("config-form").addEventListener("submit", async (e) => {
   try {
     const raw = document.getElementById("config-json").value.trim();
     if (!raw) throw new Error("Paste or load a JSON configuration first");
-    JSON.parse(raw); // validate
+    JSON.parse(raw);
     const saved = await api("/api/configs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
