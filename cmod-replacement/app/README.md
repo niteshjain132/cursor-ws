@@ -1,8 +1,8 @@
 # CMOD Replacement App
 
-Runnable Spring Boot demo: JSON report onboarding, streaming firm split, H2 metadata, Navigator UI.
+Runnable Spring Boot module. For full architecture, sequence diagrams, and build/start guide see the parent [`../README.md`](../README.md).
 
-## Run
+## Quick start
 
 ```bash
 cd app
@@ -13,6 +13,7 @@ Open http://localhost:8080
 
 H2 console: http://localhost:8080/h2-console  
 (JDBC URL `jdbc:h2:mem:cmod`, user `sa`, blank password)
+
 
 ## UI tabs
 
