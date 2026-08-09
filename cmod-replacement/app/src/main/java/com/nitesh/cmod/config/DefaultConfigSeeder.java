@@ -30,7 +30,7 @@ public class DefaultConfigSeeder implements ApplicationRunner {
     // POS591 CSV — also usable via classic upload
     reportConfigService.upsert(basePos591("CSV"));
 
-    // NITE001 — landing demo with inputFilenamePattern ending in .csv
+    // NITE001 — extensionless landing demo (format comes from config, not file suffix)
     reportConfigService.upsert(nite001Csv());
   }
 
@@ -67,11 +67,11 @@ public class DefaultConfigSeeder implements ApplicationRunner {
     request.setFormat("CSV");
     request.setName("NITE001 — CSV");
     request.setDescription(
-        "Demo report for landing files like NITE001.test.20260809.ready.csv. "
-            + "inputFilenamePattern is part of the JSON config.");
+        "Demo report for extensionless landing files like NITE001.test.20260809.ready. "
+            + "Format comes from this config, not a .csv suffix on the input name.");
     request.setSplitColumnName("firm_id");
     request.setOutputSplitFilenamePattern(SplitFilenamePattern.DEFAULT_CSV);
-    request.setInputFilenamePattern("{reportId}.{exchange}.{yyyyMMdd}.{status}.csv");
+    request.setInputFilenamePattern("{reportId}.{exchange}.{yyyyMMdd}.{status}");
     request.setEnabled(true);
     return request;
   }

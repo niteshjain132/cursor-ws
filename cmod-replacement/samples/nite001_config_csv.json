@@ -2,9 +2,9 @@
   "reportId": "NITE001",
   "format": "CSV",
   "name": "NITE001 — CSV",
-  "description": "Landing demo: NITE001.test.20260809.ready.csv",
+  "description": "Extensionless landing demo: NITE001.test.20260809.ready (format from config, not file suffix)",
   "splitColumnName": "firm_id",
-  "inputFilenamePattern": "{reportId}.{exchange}.{yyyyMMdd}.{status}.csv",
+  "inputFilenamePattern": "{reportId}.{exchange}.{yyyyMMdd}.{status}",
   "outputSplitFilenamePattern": "{reportId}.[firm_id].yyyyMMdd",
   "enabled": true
 }

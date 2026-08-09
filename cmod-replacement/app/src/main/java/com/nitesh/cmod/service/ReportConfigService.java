@@ -91,11 +91,27 @@ public class ReportConfigService {
       }
     }
     if (matches.isEmpty()) {
+      String configured =
+          repository.findAll().stream()
+              .filter(ReportConfigEntity::isEnabled)
+              .map(
+                  c ->
+                      c.getReportId()
+                          + "/"
+                          + c.getFormat()
+                          + " → "
+                          + ReadyFilenameParser.normalizePattern(c.getInputFilenamePattern()))
+              .sorted()
+              .reduce((a, b) -> a + "; " + b)
+              .orElse("(none)");
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
           "No enabled config inputFilenamePattern matches '"
               + leaf
-              + "'. Onboard/edit the config and set inputFilenamePattern (must include {reportId}, {yyyyMMdd}, {status}).");
+              + "'. Enabled patterns: "
+              + configured
+              + ". Note: the name the server receives may include a hidden OS extension"
+              + " (e.g. macOS 'Hide extension' can turn NITE001…ready into …ready.csv).");
     }
     if (matches.size() > 1) {
       String ids =
