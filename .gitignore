@@ -1,7 +1,15 @@
 .DS_Store
 node_modules/
 dist/
+build/
+.gradle/
+target/
 .vercel
 *.local
 .env
 .env.*
+out/
+*.iml
+.idea/
+project-hub_bakup/
+package-lock.json
