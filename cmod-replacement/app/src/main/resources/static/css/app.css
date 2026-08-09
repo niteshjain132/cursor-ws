@@ -735,6 +735,10 @@ code {
   background: linear-gradient(90deg, #ef4444, #f97316);
 }
 
+.ops-failures {
+  margin-bottom: 0.9rem; /* space before Processing mix / Live stream */
+}
+
 .ops-eyebrow {
   margin: 0;
   font-size: 0.68rem;
