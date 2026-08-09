@@ -1,12 +1,10 @@
 # Samples
 
-Synthetic fixed-width fixtures for parser tests.
-
 | File | Description |
 |------|-------------|
-| `pos591_multi_firm.txt` | POS591 with firm `445` (2 pages) then firm `912` (1 page); includes contract/product totals |
+| `pos591_config.json` | Onboarding config (TEXT/HTML/PDF/CSV) |
+| `pos591_multi_firm.txt` | Fixed-width TEXT — firms 445 + 912 |
+| `pos591_multi_firm.html` | Same report embedded in HTML `<pre>` |
+| `pos591_multi_firm.csv` | Tabular CSV with firm_* columns |
 
-Expected splits:
-
-1. `POS591/2026/06/05/firm_445/0001.txt`
-2. `POS591/2026/06/05/firm_912/0001.txt`
+PDF: upload any PDF whose extracted text contains the POS591 markers (tests generate one on the fly).

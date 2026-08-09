@@ -7,7 +7,6 @@ import java.util.List;
 import org.springframework.core.io.Resource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -46,13 +45,13 @@ public class SplitFileController {
     String filename = splitFileService.downloadFileName(id);
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
-        .contentType(MediaType.TEXT_PLAIN)
+        .contentType(splitFileService.mediaTypeFor(id))
         .body(resource);
   }
 
   @GetMapping("/{id}/preview")
   public ResponseEntity<Resource> preview(@PathVariable String id) {
     Resource resource = splitFileService.loadContent(id);
-    return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).body(resource);
+    return ResponseEntity.ok().contentType(splitFileService.mediaTypeFor(id)).body(resource);
   }
 }

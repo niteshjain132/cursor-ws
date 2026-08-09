@@ -42,6 +42,15 @@ public class ReportConfigEntity {
   @Column(nullable = false)
   private String dateFormat = "MM/dd/yyyy";
 
+  /** Comma-separated formats: TEXT,HTML,PDF,CSV */
+  @Column(length = 128)
+  private String supportedFormats = "TEXT,HTML,PDF,CSV";
+
+  /** JSON blob for CSV column mapping. */
+  @Lob
+  @Column(columnDefinition = "CLOB")
+  private String csvMappingJson;
+
   private boolean enabled = true;
 
   @Lob
@@ -122,6 +131,22 @@ public class ReportConfigEntity {
 
   public void setDateFormat(String dateFormat) {
     this.dateFormat = dateFormat;
+  }
+
+  public String getSupportedFormats() {
+    return supportedFormats;
+  }
+
+  public void setSupportedFormats(String supportedFormats) {
+    this.supportedFormats = supportedFormats;
+  }
+
+  public String getCsvMappingJson() {
+    return csvMappingJson;
+  }
+
+  public void setCsvMappingJson(String csvMappingJson) {
+    this.csvMappingJson = csvMappingJson;
   }
 
   public boolean isEnabled() {

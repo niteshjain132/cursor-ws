@@ -11,6 +11,7 @@ import java.util.List;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -53,12 +54,35 @@ public class SplitFileService {
   @Transactional(readOnly = true)
   public String downloadFileName(String id) {
     SplitFileEntity entity = require(id);
+    String storage = entity.getStoragePath();
+    String ext = "txt";
+    int dot = storage.lastIndexOf('.');
+    if (dot >= 0) {
+      ext = storage.substring(dot + 1);
+    }
     return entity.getReportId()
         + "_firm_"
         + entity.getFirmId()
         + "_"
         + entity.getBusinessDate()
-        + ".txt";
+        + "."
+        + ext;
+  }
+
+  @Transactional(readOnly = true)
+  public MediaType mediaTypeFor(String id) {
+    SplitFileEntity entity = require(id);
+    String storage = entity.getStoragePath().toLowerCase();
+    if (storage.endsWith(".csv")) {
+      return MediaType.parseMediaType("text/csv");
+    }
+    if (storage.endsWith(".html") || storage.endsWith(".htm")) {
+      return MediaType.TEXT_HTML;
+    }
+    if (storage.endsWith(".pdf")) {
+      return MediaType.APPLICATION_PDF;
+    }
+    return MediaType.TEXT_PLAIN;
   }
 
   private SplitFileEntity require(String id) {

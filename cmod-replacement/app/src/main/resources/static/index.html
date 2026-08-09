@@ -62,6 +62,7 @@
               <tr>
                 <th>Report ID</th>
                 <th>Name</th>
+                <th>Formats</th>
                 <th>Enabled</th>
                 <th>Updated</th>
               </tr>
@@ -74,8 +75,9 @@
       <section id="panel-upload" class="panel" role="tabpanel" hidden>
         <h1>Upload &amp; split</h1>
         <p class="lede">
-          Choose an onboarded report type and upload a fixed-width text file. The streaming parser
-          splits by firm and indexes metadata in H2.
+          Choose an onboarded report type and upload a report file
+          (<strong>TXT / HTML / PDF / CSV</strong>). The app detects the format, extracts lines
+          (or splits CSV by firm column), and indexes metadata in H2.
         </p>
 
         <form id="upload-form" class="stack">
@@ -84,12 +86,17 @@
             <select id="upload-report-id" required></select>
           </label>
           <label class="file-drop">
-            <span>Drop or choose report file (.txt)</span>
-            <input id="upload-file" type="file" accept=".txt,.text,text/plain" required />
+            <span>Drop or choose report (.txt, .html, .pdf, .csv)</span>
+            <input
+              id="upload-file"
+              type="file"
+              accept=".txt,.text,.html,.htm,.pdf,.csv,text/plain,text/html,text/csv,application/pdf"
+              required
+            />
           </label>
           <div class="actions">
             <button type="button" id="hint-sample" class="ghost">
-              Tip: use samples/pos591_multi_firm.txt
+              Samples: pos591_multi_firm.txt / .html / .csv
             </button>
             <button type="submit" class="primary">Ingest &amp; split</button>
           </div>

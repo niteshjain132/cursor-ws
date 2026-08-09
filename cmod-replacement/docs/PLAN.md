@@ -290,7 +290,7 @@ cmod-replacement/
 | Decision | Default | Notes |
 |----------|---------|-------|
 | Primary language for parser | **Java 17** | Align with Spring Boot API |
-| Metadata store | **Postgres** | Dynamic search; Firestore as alt profile |
+| Metadata store | **H2 in-memory (demo)** / Postgres later | Demo uses H2; production can swap JDBC URL |
 | Job runner | **Cloud Run Jobs** | Simple long-running stream; Dataflow if fan-out needed later |
 | UI stack | **Vite + React** | Standalone until Navigator shell integration |
 | Text encoding | **UTF-8 / CP037 detect later** | Start with UTF-8; add EBCDIC if mainframe dump requires it |

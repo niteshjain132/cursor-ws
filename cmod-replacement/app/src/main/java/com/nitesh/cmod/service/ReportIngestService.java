@@ -68,7 +68,17 @@ public class ReportIngestService {
     try {
       Files.copy(file.getInputStream(), uploadPath, StandardCopyOption.REPLACE_EXISTING);
       List<SplitResult> splits =
-          ReportSplitRunner.splitToDirectory(config, uploadPath, storageProperties.splitsPath());
+          ReportSplitRunner.splitToDirectory(
+              config,
+              uploadPath,
+              storageProperties.splitsPath(),
+              originalName,
+              file.getContentType());
+
+      String formatNote =
+          com.nitesh.cmod.parser.format.ReportFormatDetector.detect(
+                  originalName, file.getContentType())
+              .name();
 
       for (SplitResult split : splits) {
         SplitFileEntity entity = new SplitFileEntity();
@@ -92,7 +102,12 @@ public class ReportIngestService {
 
       job.setStatus(IngestJobEntity.Status.COMPLETED);
       job.setSplitCount(splits.size());
-      job.setMessage("Split into " + splits.size() + " firm report(s)");
+      job.setMessage(
+          "Detected "
+              + formatNote
+              + "; split into "
+              + splits.size()
+              + " firm report(s)");
       job.setFinishedAt(Instant.now());
       ingestJobRepository.save(job);
       return toJobResponse(job, splitResponses);

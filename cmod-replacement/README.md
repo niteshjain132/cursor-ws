@@ -27,7 +27,7 @@ Open **http://localhost:8080**
 
 - Java 21 / Spring Boot 3.3
 - H2 in-memory JPA repository
-- Config-driven streaming state-machine splitter
+- Config-driven streaming splitter for **TEXT / HTML / PDF / CSV**
 - Static Navigator UI (tabs: onboard · upload · processed)
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the longer-term GCS / Cloud Run roadmap.

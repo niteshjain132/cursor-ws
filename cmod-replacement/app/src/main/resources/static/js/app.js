@@ -1,13 +1,25 @@
 const SAMPLE_CONFIG = {
   reportId: "POS591",
   name: "Daily Trade and Position Register",
-  description: "CME POS591 fixed-width clearing report — split by Firm metadata line.",
+  description:
+    "CME POS591 clearing report — TEXT/HTML/PDF (line state machine) and CSV (column split).",
   headerPattern: "POS591",
   businessDatePattern: "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
   pagePattern: "PAGE:\\s*(\\d+)",
   firmMetadataPattern:
     "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
   dateFormat: "MM/dd/yyyy",
+  supportedFormats: ["TEXT", "HTML", "PDF", "CSV"],
+  csv: {
+    hasHeader: true,
+    delimiter: ",",
+    firmIdColumn: "firm_id",
+    firmNameColumn: "firm_name",
+    exchangeColumn: "exchange",
+    businessDateColumn: "business_date",
+    profileColumn: "profile",
+    reportIdColumn: "report_id",
+  },
   enabled: true,
 };
 
@@ -67,6 +79,7 @@ async function refreshConfigs() {
     tr.innerHTML = `
       <td>${escapeHtml(c.reportId)}</td>
       <td>${escapeHtml(c.name || "")}</td>
+      <td>${escapeHtml((c.supportedFormats || []).join(", "))}</td>
       <td>${c.enabled ? "yes" : "no"}</td>
       <td>${c.updatedAt ? new Date(c.updatedAt).toLocaleString() : ""}</td>
     `;

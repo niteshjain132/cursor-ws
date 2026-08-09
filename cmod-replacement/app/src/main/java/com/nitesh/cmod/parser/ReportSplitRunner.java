@@ -1,6 +1,11 @@
 package com.nitesh.cmod.parser;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nitesh.cmod.domain.ReportConfigEntity;
+import com.nitesh.cmod.dto.CsvMapping;
+import com.nitesh.cmod.parser.format.ReportFormat;
+import com.nitesh.cmod.parser.format.ReportFormatDetector;
+import com.nitesh.cmod.parser.format.ReportLineExtractor;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,8 +17,10 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/** Compiles onboarded JSON config into patterns and runs a streaming split to a directory. */
+/** Compiles onboarded JSON config and runs format-aware streaming splits. */
 public final class ReportSplitRunner {
+
+  private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private ReportSplitRunner() {}
 
@@ -31,8 +38,34 @@ public final class ReportSplitRunner {
 
   public static List<SplitResult> splitToDirectory(
       ReportConfigEntity config, Path sourceFile, Path splitsRoot) throws Exception {
+    return splitToDirectory(config, sourceFile, splitsRoot, null, null);
+  }
+
+  public static List<SplitResult> splitToDirectory(
+      ReportConfigEntity config,
+      Path sourceFile,
+      Path splitsRoot,
+      String originalFilename,
+      String contentType)
+      throws Exception {
+    String name = originalFilename != null ? originalFilename : sourceFile.getFileName().toString();
+    ReportFormat format = ReportFormatDetector.detect(name, contentType);
+    ReportFormatDetector.assertAllowed(format, config.getSupportedFormats());
+
+    if (format == ReportFormat.CSV) {
+      CsvMapping mapping = resolveCsvMapping(config);
+      return CsvFirmSplitter.split(config, mapping, sourceFile, splitsRoot);
+    }
+
+    return splitLineOriented(config, sourceFile, splitsRoot, format);
+  }
+
+  private static List<SplitResult> splitLineOriented(
+      ReportConfigEntity config, Path sourceFile, Path splitsRoot, ReportFormat format)
+      throws Exception {
     StreamingReportSplitter.CompiledConfig compiled = compile(config);
     List<SplitResult> results = new ArrayList<>();
+    String outExt = "txt";
 
     StreamingReportSplitter splitter =
         new StreamingReportSplitter(
@@ -44,8 +77,8 @@ public final class ReportSplitRunner {
               String sub = String.format("%04d", firm.subId);
               firm.relativePath =
                   String.format(
-                      "%s/%s/%s/%s/firm_%s/%s.txt",
-                      firm.reportId, yyyy, mm, dd, firm.firmId, sub);
+                      "%s/%s/%s/%s/firm_%s/%s.%s",
+                      firm.reportId, yyyy, mm, dd, firm.firmId, sub, outExt);
             },
             () ->
                 new StreamingReportSplitter.SplitSink() {
@@ -101,12 +134,20 @@ public final class ReportSplitRunner {
                   }
                 });
 
-    try (Stream<String> lines = Files.lines(sourceFile, StandardCharsets.UTF_8)) {
+    try (Stream<String> lines = ReportLineExtractor.lines(sourceFile, format)) {
       for (String line : (Iterable<String>) lines::iterator) {
         splitter.processLine(line);
       }
     }
     splitter.finish();
     return results;
+  }
+
+  public static CsvMapping resolveCsvMapping(ReportConfigEntity config) throws Exception {
+    if (config.getCsvMappingJson() != null && !config.getCsvMappingJson().isBlank()) {
+      return MAPPER.readValue(config.getCsvMappingJson(), CsvMapping.class);
+    }
+    // defaults
+    return new CsvMapping();
   }
 }

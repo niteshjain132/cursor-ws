@@ -3,12 +3,17 @@ package com.nitesh.cmod.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nitesh.cmod.domain.ReportConfigEntity;
 import com.nitesh.cmod.dto.ApiDtos.ReportConfigResponse;
+import com.nitesh.cmod.dto.CsvMapping;
 import com.nitesh.cmod.dto.ReportConfigRequest;
 import com.nitesh.cmod.parser.ReportSplitRunner;
+import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.repository.ReportConfigRepository;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +54,7 @@ public class ReportConfigService {
   @Transactional
   public ReportConfigResponse upsert(ReportConfigRequest request) {
     validatePatterns(request);
+    validateFormats(request);
     ReportConfigEntity entity =
         repository.findById(request.getReportId()).orElseGet(ReportConfigEntity::new);
     entity.setReportId(request.getReportId().trim());
@@ -65,14 +71,20 @@ public class ReportConfigService {
         request.getDateFormat() == null || request.getDateFormat().isBlank()
             ? "MM/dd/yyyy"
             : request.getDateFormat());
+    entity.setSupportedFormats(joinFormats(request.getSupportedFormats()));
     entity.setEnabled(request.isEnabled());
     entity.setUpdatedAt(Instant.now());
+
+    CsvMapping csv = request.getCsv() == null ? new CsvMapping() : request.getCsv();
     try {
+      entity.setCsvMappingJson(objectMapper.writeValueAsString(csv));
       entity.setRawJson(objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(request));
     } catch (Exception e) {
-      entity.setRawJson("{}");
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Unable to serialize config: " + e.getMessage());
     }
-    // compile once to fail fast
+
+    // compile line-oriented patterns once to fail fast
     ReportSplitRunner.compile(entity);
     return toResponse(repository.save(entity));
   }
@@ -110,7 +122,45 @@ public class ReportConfigService {
     }
   }
 
+  private void validateFormats(ReportConfigRequest request) {
+    List<String> formats = request.getSupportedFormats();
+    if (formats == null || formats.isEmpty()) {
+      request.setSupportedFormats(List.of("TEXT", "HTML", "PDF", "CSV"));
+      return;
+    }
+    for (String f : formats) {
+      if (!ReportFormat.isKnown(f)) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST, "Unknown supported format: " + f);
+      }
+    }
+  }
+
+  private static String joinFormats(List<String> formats) {
+    if (formats == null || formats.isEmpty()) {
+      return "TEXT,HTML,PDF,CSV";
+    }
+    return formats.stream()
+        .map(s -> s.trim().toUpperCase(Locale.ROOT))
+        .collect(Collectors.joining(","));
+  }
+
   private ReportConfigResponse toResponse(ReportConfigEntity e) {
+    CsvMapping csv = null;
+    try {
+      if (e.getCsvMappingJson() != null && !e.getCsvMappingJson().isBlank()) {
+        csv = objectMapper.readValue(e.getCsvMappingJson(), CsvMapping.class);
+      }
+    } catch (Exception ignored) {
+      csv = new CsvMapping();
+    }
+    List<String> formats =
+        e.getSupportedFormats() == null || e.getSupportedFormats().isBlank()
+            ? List.of("TEXT", "HTML", "PDF", "CSV")
+            : Arrays.stream(e.getSupportedFormats().split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
     return new ReportConfigResponse(
         e.getReportId(),
         e.getName(),
@@ -120,6 +170,8 @@ public class ReportConfigService {
         e.getPagePattern(),
         e.getFirmMetadataPattern(),
         e.getDateFormat(),
+        formats,
+        csv,
         e.isEnabled(),
         e.getCreatedAt(),
         e.getUpdatedAt());
