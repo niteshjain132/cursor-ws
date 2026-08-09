@@ -517,7 +517,7 @@ async function openPreview(id, page) {
       .filter(Boolean)
       .join(" · ");
 
-    const showPager = (data.paginated && previewState.totalPages > 1) || previewState.totalPages > 20;
+    const showPager = !!data.paginated && previewState.totalPages > 1;
     pager.hidden = !showPager;
     document.getElementById("preview-page-label").textContent =
       `Page ${previewState.page} of ${previewState.totalPages}`;

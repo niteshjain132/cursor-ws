@@ -166,6 +166,11 @@ public class SplitFileService {
 
     String text = new String(bytes, StandardCharsets.UTF_8);
     List<String> pages = splitIntoPages(text, declaredPages, paginated);
+    // Prefer real slice count when natural breaks exceed the threshold
+    boolean needsPager = pages.size() > PREVIEW_PAGE_THRESHOLD;
+    if (!needsPager && !paginated) {
+      pages = List.of(text);
+    }
     int totalPages = pages.size();
     int page = clampPage(requestedPage, totalPages);
     String content = pages.get(page - 1);
@@ -178,7 +183,7 @@ public class SplitFileService {
         declaredPages,
         page,
         totalPages,
-        paginated || totalPages > 1,
+        needsPager,
         contentType,
         content,
         entity.getGcsPath());
