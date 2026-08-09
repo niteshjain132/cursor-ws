@@ -119,25 +119,25 @@ sequenceDiagram
   actor User
   participant UI as Navigator UI
   participant API as ReportIngestController
-  participant Ingest as ReportIngestService<br/>(virtual thread)
+  participant Ingest as ReportIngestService
   participant Side as Python sidecar
   participant DB as H2 metadata
-  participant GCS as ObjectStorage gs://
+  participant GCS as ObjectStorage
 
   User->>UI: Select reportId + format + file
-  UI->>API: POST /api/ingest?reportId=&format=
+  UI->>API: POST /api/ingest
   API->>Ingest: ingest(...)
-  Ingest->>Ingest: Detect format; must match config
-  alt HTML or PDF and sidecar enabled
+  Ingest->>Ingest: Detect format, must match config
+  alt HTML/PDF with sidecar enabled
     Ingest->>Side: POST /extract
     Side-->>Ingest: text lines
-  else TEXT / CSV / sidecar off
+  else TEXT/CSV or sidecar off
     Ingest->>Ingest: Java line extract or CSV split
   end
-  Ingest->>Ingest: State machine / CSV firm split
+  Ingest->>Ingest: State machine or CSV firm split
   loop each firm split
-    Ingest->>GCS: upload object → gs://bucket/...
-    Ingest->>DB: save SplitFileEntity<br/>(sourceFormat, gcsPath, firm…)
+    Ingest->>GCS: upload object to gs://
+    Ingest->>DB: save SplitFileEntity
   end
   Ingest-->>UI: job + split metadata
 ```
