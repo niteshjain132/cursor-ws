@@ -684,6 +684,10 @@ code {
 .ops-bottom-row {
   display: grid;
   gap: 0.9rem;
+<<<<<<< HEAD
+=======
+  margin-bottom: 0.9rem;
+>>>>>>> origin/main
 }
 
 .ops-top-row {
@@ -694,6 +698,7 @@ code {
   grid-template-columns: 1.15fr 1fr;
 }
 
+<<<<<<< HEAD
 #panel-dashboard {
   display: flex;
   flex-direction: column;
@@ -704,6 +709,8 @@ code {
   margin-bottom: 0;
 }
 
+=======
+>>>>>>> origin/main
 .ops-card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
