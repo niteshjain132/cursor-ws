@@ -1,8 +1,6 @@
 package com.nitesh.cmod.parser;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nitesh.cmod.domain.ReportConfigEntity;
-import com.nitesh.cmod.dto.CsvMapping;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.parser.format.ReportLineExtractor;
@@ -26,7 +24,6 @@ import org.springframework.stereotype.Service;
 public class ReportSplitRunner {
 
   private static final Logger log = LoggerFactory.getLogger(ReportSplitRunner.class);
-  private static final ObjectMapper MAPPER = new ObjectMapper();
 
   private final PythonSidecarClient pythonSidecarClient;
 
@@ -59,8 +56,7 @@ public class ReportSplitRunner {
     ReportFormatDetector.assertMatchesConfig(detected, configured.name());
 
     if (configured == ReportFormat.CSV) {
-      CsvMapping mapping = resolveCsvMapping(config);
-      List<SplitResult> splits = CsvFirmSplitter.split(config, mapping, sourceFile, splitsRoot);
+      List<SplitResult> splits = CsvFirmSplitter.split(config, sourceFile, splitsRoot);
       return annotateFormat(splits, configured.name());
     }
 
@@ -174,13 +170,6 @@ public class ReportSplitRunner {
       }
     }
     return ReportLineExtractor.lines(sourceFile, format);
-  }
-
-  public CsvMapping resolveCsvMapping(ReportConfigEntity config) throws Exception {
-    if (config.getCsvMappingJson() != null && !config.getCsvMappingJson().isBlank()) {
-      return MAPPER.readValue(config.getCsvMappingJson(), CsvMapping.class);
-    }
-    return new CsvMapping();
   }
 
   private static List<SplitResult> annotateFormat(List<SplitResult> splits, String format) {

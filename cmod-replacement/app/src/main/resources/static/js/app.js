@@ -9,28 +9,26 @@ const SAMPLE_BASE = {
   enabled: true,
 };
 
-const CSV_MAPPING = {
-  hasHeader: true,
-  delimiter: ",",
-  firmIdColumn: "firm_id",
-  firmNameColumn: "firm_name",
-  exchangeColumn: "exchange",
-  businessDateColumn: "business_date",
-  profileColumn: "profile",
-  reportIdColumn: "report_id",
-};
-
 function sampleConfigFor(format) {
-  const cfg = {
+  if (format === "CSV") {
+    return {
+      reportId: "POS591",
+      format: "CSV",
+      name: "POS591 — CSV",
+      description:
+        "CME POS591 clearing report onboarded for CSV only. Split by firm_id column.",
+      splitColumnName: "firm_id",
+      outputSplitFilenamePattern:
+        "{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv",
+      enabled: true,
+    };
+  }
+  return {
     ...SAMPLE_BASE,
     format,
     name: `POS591 — ${format}`,
     description: `CME POS591 clearing report onboarded for ${format} only. Other formats need their own config.`,
   };
-  if (format === "CSV") {
-    cfg.csv = { ...CSV_MAPPING };
-  }
-  return cfg;
 }
 
 /* Theme */

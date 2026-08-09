@@ -39,8 +39,9 @@ class MultiFormatSplitterTest {
   void splitsCsvSampleByFirmColumn() throws Exception {
     Path csv = findSample("pos591_multi_firm.csv");
     ReportConfigEntity config = pos591Config("CSV");
-    config.setCsvMappingJson(
-        "{\"hasHeader\":true,\"delimiter\":\",\",\"firmIdColumn\":\"firm_id\",\"firmNameColumn\":\"firm_name\",\"exchangeColumn\":\"exchange\",\"businessDateColumn\":\"business_date\",\"profileColumn\":\"profile\"}");
+    config.setSplitColumnName("firm_id");
+    config.setOutputSplitFilenamePattern(
+        "{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv");
     List<SplitResult> splits =
         TestSplitters.runner()
             .splitToDirectory(
@@ -52,6 +53,7 @@ class MultiFormatSplitterTest {
     assertEquals("912", splits.get(1).getFirmId());
     assertEquals(2, splits.get(1).getRecordCount());
     assertTrue(splits.get(0).getRelativePath().endsWith(".csv"));
+    assertTrue(splits.get(0).getRelativePath().contains("/445/"));
   }
 
   @Test

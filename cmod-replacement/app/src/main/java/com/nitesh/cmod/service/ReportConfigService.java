@@ -4,9 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nitesh.cmod.domain.ReportConfigEntity;
 import com.nitesh.cmod.domain.ReportConfigId;
 import com.nitesh.cmod.dto.ApiDtos.ReportConfigResponse;
-import com.nitesh.cmod.dto.CsvMapping;
 import com.nitesh.cmod.dto.ReportConfigRequest;
 import com.nitesh.cmod.parser.ReportSplitRunner;
+import com.nitesh.cmod.parser.SplitFilenamePattern;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.repository.ReportConfigRepository;
 import java.time.Instant;
@@ -62,15 +62,10 @@ public class ReportConfigService {
 
   @Transactional
   public ReportConfigResponse upsert(ReportConfigRequest request) {
-    validatePatterns(request);
     ReportFormat format = parseFormat(request.getFormat());
-    if (format == ReportFormat.CSV && request.getCsv() == null) {
-      // allow defaults
-      request.setCsv(new CsvMapping());
-    }
+    validateForFormat(request, format);
 
-    ReportConfigId id =
-        new ReportConfigId(request.getReportId().trim(), format.name());
+    ReportConfigId id = new ReportConfigId(request.getReportId().trim(), format.name());
     ReportConfigEntity entity = repository.findById(id).orElseGet(ReportConfigEntity::new);
     entity.setId(id);
     entity.setName(
@@ -78,21 +73,45 @@ public class ReportConfigService {
             ? request.getReportId() + " (" + format.name() + ")"
             : request.getName().trim());
     entity.setDescription(request.getDescription());
-    entity.setHeaderPattern(request.getHeaderPattern());
-    entity.setBusinessDatePattern(request.getBusinessDatePattern());
-    entity.setPagePattern(request.getPagePattern());
-    entity.setFirmMetadataPattern(request.getFirmMetadataPattern());
-    entity.setDateFormat(
-        request.getDateFormat() == null || request.getDateFormat().isBlank()
-            ? "MM/dd/yyyy"
-            : request.getDateFormat());
     entity.setEnabled(request.isEnabled());
     entity.setUpdatedAt(Instant.now());
 
-    CsvMapping csv = request.getCsv() == null ? new CsvMapping() : request.getCsv();
+    if (format == ReportFormat.CSV) {
+      entity.setHeaderPattern(null);
+      entity.setBusinessDatePattern(null);
+      entity.setPagePattern(null);
+      entity.setFirmMetadataPattern(null);
+      entity.setDateFormat(null);
+      entity.setSplitColumnName(request.getSplitColumnName().trim());
+      String pattern =
+          request.getOutputSplitFilenamePattern() == null
+                  || request.getOutputSplitFilenamePattern().isBlank()
+              ? SplitFilenamePattern.DEFAULT_CSV
+              : request.getOutputSplitFilenamePattern().trim();
+      entity.setOutputSplitFilenamePattern(pattern);
+      // Normalize request for stored raw JSON
+      request.setHeaderPattern(null);
+      request.setBusinessDatePattern(null);
+      request.setPagePattern(null);
+      request.setFirmMetadataPattern(null);
+      request.setDateFormat(null);
+      request.setOutputSplitFilenamePattern(pattern);
+    } else {
+      entity.setHeaderPattern(request.getHeaderPattern());
+      entity.setBusinessDatePattern(request.getBusinessDatePattern());
+      entity.setPagePattern(request.getPagePattern());
+      entity.setFirmMetadataPattern(request.getFirmMetadataPattern());
+      entity.setDateFormat(
+          request.getDateFormat() == null || request.getDateFormat().isBlank()
+              ? "MM/dd/yyyy"
+              : request.getDateFormat());
+      entity.setSplitColumnName(null);
+      entity.setOutputSplitFilenamePattern(null);
+      request.setSplitColumnName(null);
+      request.setOutputSplitFilenamePattern(null);
+    }
+
     try {
-      entity.setCsvMappingJson(objectMapper.writeValueAsString(csv));
-      // Normalize stored JSON to include format (not supportedFormats)
       request.setFormat(format.name());
       entity.setRawJson(objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(request));
     } catch (Exception e) {
@@ -130,7 +149,25 @@ public class ReportConfigService {
     repository.deleteById(id);
   }
 
-  private void validatePatterns(ReportConfigRequest request) {
+  private void validateForFormat(ReportConfigRequest request, ReportFormat format) {
+    if (format == ReportFormat.CSV) {
+      if (request.getSplitColumnName() == null || request.getSplitColumnName().isBlank()) {
+        throw new ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "CSV config requires splitColumnName (column used to split the file)");
+      }
+      try {
+        SplitFilenamePattern.validate(request.getOutputSplitFilenamePattern());
+      } catch (IllegalArgumentException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+      }
+      return;
+    }
+
+    requirePattern(request.getHeaderPattern(), "headerPattern");
+    requirePattern(request.getBusinessDatePattern(), "businessDatePattern");
+    requirePattern(request.getPagePattern(), "pagePattern");
+    requirePattern(request.getFirmMetadataPattern(), "firmMetadataPattern");
     try {
       java.util.regex.Pattern.compile(request.getHeaderPattern());
       java.util.regex.Pattern.compile(request.getBusinessDatePattern());
@@ -139,6 +176,13 @@ public class ReportConfigService {
     } catch (Exception e) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Invalid regex in config: " + e.getMessage());
+    }
+  }
+
+  private static void requirePattern(String value, String field) {
+    if (value == null || value.isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, field + " is required for TEXT/HTML/PDF configs");
     }
   }
 
@@ -157,14 +201,6 @@ public class ReportConfigService {
   }
 
   private ReportConfigResponse toResponse(ReportConfigEntity e) {
-    CsvMapping csv = null;
-    try {
-      if (e.getCsvMappingJson() != null && !e.getCsvMappingJson().isBlank()) {
-        csv = objectMapper.readValue(e.getCsvMappingJson(), CsvMapping.class);
-      }
-    } catch (Exception ignored) {
-      csv = new CsvMapping();
-    }
     return new ReportConfigResponse(
         e.getReportId(),
         e.getFormat(),
@@ -175,7 +211,8 @@ public class ReportConfigService {
         e.getPagePattern(),
         e.getFirmMetadataPattern(),
         e.getDateFormat(),
-        csv,
+        e.getSplitColumnName(),
+        e.getOutputSplitFilenamePattern(),
         e.isEnabled(),
         e.getCreatedAt(),
         e.getUpdatedAt());

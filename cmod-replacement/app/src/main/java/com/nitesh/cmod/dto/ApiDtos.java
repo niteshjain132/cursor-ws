@@ -18,7 +18,8 @@ public final class ApiDtos {
       String pagePattern,
       String firmMetadataPattern,
       String dateFormat,
-      CsvMapping csv,
+      String splitColumnName,
+      String outputSplitFilenamePattern,
       boolean enabled,
       Instant createdAt,
       Instant updatedAt) {}

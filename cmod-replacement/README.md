@@ -186,17 +186,55 @@ stateDiagram-v2
 
 ## Report onboarding model
 
+Configs are keyed by `(reportId, format)`. Fields depend on format.
+
+### TEXT / HTML / PDF
+
 | Field | Required | Notes |
 |-------|----------|-------|
 | `reportId` | yes | Logical report type, e.g. `POS591` |
-| `format` | yes | Exactly one of `TEXT`, `HTML`, `PDF`, `CSV` |
-| `headerPattern` | yes | Header marker regex (line-oriented formats) |
+| `format` | yes | `TEXT`, `HTML`, or `PDF` |
+| `name` | no | Display name |
+| `headerPattern` | yes | Header marker regex |
 | `businessDatePattern` | yes | Capture group 1 = date |
 | `pagePattern` | yes | Capture group 1 = page |
 | `firmMetadataPattern` | yes | Groups: exchange, firmId, firmName, profile |
 | `dateFormat` | no | Default `MM/dd/yyyy` |
-| `csv` | for CSV | Column mapping (`firm_id`, etc.) |
 | `enabled` | no | Default `true` |
+
+### CSV
+
+CSV does **not** use line-oriented regex patterns. A CSV config only needs:
+
+| Field | Required | Notes |
+|-------|----------|-------|
+| `reportId` | yes | Logical report type |
+| `format` | yes | Must be `CSV` |
+| `name` | no | Display name |
+| `splitColumnName` | yes | Column whose distinct values drive the split (`split_column_name` alias accepted) |
+| `outputSplitFilenamePattern` | no | Relative object-key pattern (`output_split_filename_pattern` alias accepted) |
+| `enabled` | no | Default `true` |
+
+Default filename pattern:
+
+```text
+{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv
+```
+
+Supported tokens: `{reportId}`, `{format}`, `{splitValue}` (alias `{firmId}`), `{splitColumn}`, `{yyyy}`, `{MM}`, `{dd}`, `{seq}`.
+
+Example:
+
+```json
+{
+  "reportId": "POS591",
+  "format": "CSV",
+  "name": "POS591 — CSV",
+  "splitColumnName": "firm_id",
+  "outputSplitFilenamePattern": "{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv",
+  "enabled": true
+}
+```
 
 **Rule:** one config cannot cover multiple formats. Unique key = `(reportId, format)`.
 
@@ -216,13 +254,15 @@ Sample configs:
 | **TEXT** | Java line stream → state machine |
 | **HTML** | Python sidecar (BeautifulSoup) preferred → state machine; Java Jsoup fallback |
 | **PDF** | Python sidecar (pypdf) preferred → state machine; Java PDFBox fallback |
-| **CSV** | Apache Commons CSV firm-column split |
+| **CSV** | Apache Commons CSV split by `splitColumnName` using `outputSplitFilenamePattern` |
 
-Object key pattern (includes format so TEXT/HTML/PDF rows do not collide):
+Object key pattern for line-oriented formats (includes format so TEXT/HTML/PDF rows do not collide):
 
 ```text
-gs://{bucket}/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.{txt|csv}
+gs://{bucket}/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.txt
 ```
+
+CSV keys follow `outputSplitFilenamePattern` (default `{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv`).
 
 ---
 

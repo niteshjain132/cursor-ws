@@ -20,32 +20,38 @@ public class ReportConfigEntity {
   @Column(length = 1024)
   private String description;
 
-  /** Regex that identifies a report header line (must match). Used for TEXT/HTML/PDF. */
-  @Column(nullable = false, length = 1024)
+  /** Regex that identifies a report header line. Required for TEXT/HTML/PDF. */
+  @Column(length = 1024)
   private String headerPattern;
 
-  /** Capture group 1 = business date string. */
-  @Column(nullable = false, length = 1024)
+  /** Capture group 1 = business date string. Required for TEXT/HTML/PDF. */
+  @Column(length = 1024)
   private String businessDatePattern;
 
-  /** Capture group 1 = page number. */
-  @Column(nullable = false, length = 1024)
+  /** Capture group 1 = page number. Required for TEXT/HTML/PDF. */
+  @Column(length = 1024)
   private String pagePattern;
 
   /**
-   * Capture groups: 1=exchange, 2=firmId, 3=firmName, 4=profile.
+   * Capture groups: 1=exchange, 2=firmId, 3=firmName, 4=profile. Required for TEXT/HTML/PDF.
    */
-  @Column(nullable = false, length = 2048)
+  @Column(length = 2048)
   private String firmMetadataPattern;
 
-  /** Input date format in the report, e.g. MM/dd/yyyy */
-  @Column(nullable = false)
+  /** Input date format in line-oriented reports, e.g. MM/dd/yyyy */
+  @Column
   private String dateFormat = "MM/dd/yyyy";
 
-  /** JSON blob for CSV column mapping (required when format=CSV). */
-  @Lob
-  @Column(columnDefinition = "CLOB")
-  private String csvMappingJson;
+  /** CSV: column whose distinct values drive the split. */
+  @Column(length = 256)
+  private String splitColumnName;
+
+  /**
+   * CSV: relative object-key pattern. Tokens: {reportId} {format} {splitValue} {firmId}
+   * {splitColumn} {yyyy} {MM} {dd} {seq}
+   */
+  @Column(length = 1024)
+  private String outputSplitFilenamePattern;
 
   private boolean enabled = true;
 
@@ -137,12 +143,20 @@ public class ReportConfigEntity {
     this.dateFormat = dateFormat;
   }
 
-  public String getCsvMappingJson() {
-    return csvMappingJson;
+  public String getSplitColumnName() {
+    return splitColumnName;
   }
 
-  public void setCsvMappingJson(String csvMappingJson) {
-    this.csvMappingJson = csvMappingJson;
+  public void setSplitColumnName(String splitColumnName) {
+    this.splitColumnName = splitColumnName;
+  }
+
+  public String getOutputSplitFilenamePattern() {
+    return outputSplitFilenamePattern;
+  }
+
+  public void setOutputSplitFilenamePattern(String outputSplitFilenamePattern) {
+    this.outputSplitFilenamePattern = outputSplitFilenamePattern;
   }
 
   public boolean isEnabled() {
