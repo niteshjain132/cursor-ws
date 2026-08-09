@@ -54,14 +54,15 @@ public class ReportSplitRunner {
       throws Exception {
     String name = originalFilename != null ? originalFilename : sourceFile.getFileName().toString();
     ReportFormat configured = ReportFormat.parse(config.getFormat());
+    String inputPattern = ReadyFilenameParser.normalizePattern(config.getInputFilenamePattern());
 
-    // Extensionless .ready/.processing names take format from onboarded config only.
-    if (!ReadyFilenameParser.isReadyStyle(name)) {
+    // Landing/claim names take format from onboarded config only (pattern may include .csv etc.).
+    if (!ReadyFilenameParser.matches(name, inputPattern)) {
       ReportFormat detected = ReportFormatDetector.detect(name, contentType);
       ReportFormatDetector.assertMatchesConfig(detected, configured.name());
     }
 
-    return splitWithConfiguredFormat(config, sourceFile, splitsRoot, configured, name);
+    return splitWithConfiguredFormat(config, sourceFile, splitsRoot, configured, name, inputPattern);
   }
 
   private List<SplitResult> splitWithConfiguredFormat(
@@ -69,12 +70,14 @@ public class ReportSplitRunner {
       Path sourceFile,
       Path splitsRoot,
       ReportFormat configured,
-      String originalFilename)
+      String originalFilename,
+      String inputPattern)
       throws Exception {
     LocalDate businessDate = LocalDate.now();
     String exchange = "";
-    if (ReadyFilenameParser.isReadyStyle(originalFilename)) {
-      ReadyFilenameParser.ParsedReadyFile parsed = ReadyFilenameParser.parse(originalFilename);
+    if (ReadyFilenameParser.matches(originalFilename, inputPattern)) {
+      ReadyFilenameParser.ParsedReadyFile parsed =
+          ReadyFilenameParser.parse(originalFilename, inputPattern);
       businessDate = parsed.businessDate();
       exchange = parsed.exchange();
     }

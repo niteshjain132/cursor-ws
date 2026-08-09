@@ -20,6 +20,7 @@ public final class ApiDtos {
       String dateFormat,
       String splitColumnName,
       String outputSplitFilenamePattern,
+      String inputFilenamePattern,
       boolean enabled,
       Instant createdAt,
       Instant updatedAt) {}

@@ -5,11 +5,13 @@ import com.nitesh.cmod.domain.ReportConfigEntity;
 import com.nitesh.cmod.domain.ReportConfigId;
 import com.nitesh.cmod.dto.ApiDtos.ReportConfigResponse;
 import com.nitesh.cmod.dto.ReportConfigRequest;
+import com.nitesh.cmod.parser.ReadyFilenameParser;
 import com.nitesh.cmod.parser.ReportSplitRunner;
 import com.nitesh.cmod.parser.SplitFilenamePattern;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.repository.ReportConfigRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
@@ -61,38 +63,76 @@ public class ReportConfigService {
     return entity;
   }
 
+  public record LandingMatch(
+      ReportConfigEntity config, ReadyFilenameParser.ParsedReadyFile parsed) {}
+
   /**
-   * Resolve config from a landing filename's reportId alone. Exactly one enabled config must exist
-   * for that reportId (format comes from the onboarded config, not the file extension).
+   * Resolve an enabled config whose {@code inputFilenamePattern} matches the landing filename.
+   * Captured {@code reportId} must equal the config's reportId.
    */
   @Transactional(readOnly = true)
-  public ReportConfigEntity requireEnabledByReportId(String reportId) {
-    if (reportId == null || reportId.isBlank()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reportId is required");
+  public LandingMatch requireMatchingLandingFile(String filename) {
+    String leaf = ReadyFilenameParser.leaf(filename);
+    List<LandingMatch> matches = new ArrayList<>();
+    for (ReportConfigEntity config : repository.findAll()) {
+      if (!config.isEnabled()) {
+        continue;
+      }
+      String pattern =
+          ReadyFilenameParser.normalizePattern(config.getInputFilenamePattern());
+      try {
+        ReadyFilenameParser.ParsedReadyFile parsed = ReadyFilenameParser.parse(leaf, pattern);
+        if (!config.getReportId().equalsIgnoreCase(parsed.reportId())) {
+          continue;
+        }
+        matches.add(new LandingMatch(config, parsed));
+      } catch (IllegalArgumentException ignored) {
+        // pattern did not match
+      }
     }
-    List<ReportConfigEntity> matches =
-        repository.findByIdReportIdIgnoreCase(reportId.trim()).stream()
-            .filter(ReportConfigEntity::isEnabled)
-            .toList();
     if (matches.isEmpty()) {
       throw new ResponseStatusException(
-          HttpStatus.NOT_FOUND,
-          "No enabled report config for reportId="
-              + reportId
-              + ". Onboard a config first; format is taken from that config.");
+          HttpStatus.BAD_REQUEST,
+          "No enabled config inputFilenamePattern matches '"
+              + leaf
+              + "'. Onboard/edit the config and set inputFilenamePattern (must include {reportId}, {yyyyMMdd}, {status}).");
     }
     if (matches.size() > 1) {
-      String formats =
-          matches.stream().map(ReportConfigEntity::getFormat).sorted().reduce((a, b) -> a + ", " + b).orElse("");
+      String ids =
+          matches.stream()
+              .map(m -> m.config().getReportId() + "/" + m.config().getFormat())
+              .sorted()
+              .reduce((a, b) -> a + ", " + b)
+              .orElse("");
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          "Ambiguous reportId="
-              + reportId
-              + " — multiple enabled formats ("
-              + formats
-              + "). Keep one enabled config per reportId for .ready landing files.");
+          "Ambiguous landing file '" + leaf + "' matched multiple configs: " + ids);
     }
-    return matches.get(0);
+    LandingMatch match = matches.get(0);
+    if (!ReadyFilenameParser.READY.equals(match.parsed().status())) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Landing file status must be .ready (got ." + match.parsed().status() + ")");
+    }
+    return match;
+  }
+
+  @Transactional(readOnly = true)
+  public boolean matchesAnyLandingPattern(String filename) {
+    if (filename == null || filename.isBlank()) {
+      return false;
+    }
+    String leaf = ReadyFilenameParser.leaf(filename);
+    for (ReportConfigEntity config : repository.findAll()) {
+      if (!config.isEnabled()) {
+        continue;
+      }
+      if (ReadyFilenameParser.matches(leaf, config.getInputFilenamePattern())) {
+        return true;
+      }
+    }
+    // Fallback: default pattern without needing a config row yet
+    return ReadyFilenameParser.matches(leaf, ReadyFilenameParser.DEFAULT_INPUT_PATTERN);
   }
 
   @Transactional
@@ -110,6 +150,11 @@ public class ReportConfigService {
     entity.setDescription(request.getDescription());
     entity.setEnabled(request.isEnabled());
     entity.setUpdatedAt(Instant.now());
+
+    String inputPattern =
+        ReadyFilenameParser.normalizePattern(request.getInputFilenamePattern());
+    entity.setInputFilenamePattern(inputPattern);
+    request.setInputFilenamePattern(inputPattern);
 
     if (format == ReportFormat.CSV) {
       entity.setHeaderPattern(null);
@@ -185,6 +230,12 @@ public class ReportConfigService {
   }
 
   private void validateForFormat(ReportConfigRequest request, ReportFormat format) {
+    try {
+      ReadyFilenameParser.validatePattern(request.getInputFilenamePattern());
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
     if (format == ReportFormat.CSV) {
       if (request.getSplitColumnName() == null || request.getSplitColumnName().isBlank()) {
         throw new ResponseStatusException(
@@ -248,6 +299,7 @@ public class ReportConfigService {
         e.getDateFormat(),
         e.getSplitColumnName(),
         e.getOutputSplitFilenamePattern(),
+        ReadyFilenameParser.normalizePattern(e.getInputFilenamePattern()),
         e.isEnabled(),
         e.getCreatedAt(),
         e.getUpdatedAt());

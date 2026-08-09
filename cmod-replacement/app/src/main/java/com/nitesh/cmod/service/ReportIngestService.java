@@ -59,9 +59,9 @@ public class ReportIngestService {
   }
 
   /**
-   * Preferred landing path: upload {@code {reportId}.{exchange}.{yyyyMMdd}.ready}, place under
-   * deterministic GCS key, claim with rename to {@code .processing}, split using config looked up
-   * by reportId alone.
+   * Preferred landing path: upload a file matching the config's {@code inputFilenamePattern}, land
+   * under a deterministic GCS key, claim with rename ({@code ready} → {@code processing}), then
+   * split using the matched config.
    */
   @Transactional
   public IngestJobResponse ingestReady(MultipartFile file) {
@@ -70,27 +70,28 @@ public class ReportIngestService {
     }
     String originalName =
         file.getOriginalFilename() == null ? "upload.ready" : file.getOriginalFilename();
-    ReadyFilenameParser.ParsedReadyFile parsed;
-    try {
-      parsed = ReadyFilenameParser.parse(originalName);
-    } catch (IllegalArgumentException e) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-    }
-    if (!ReadyFilenameParser.READY.equals(parsed.status())) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Landing file must end with .ready (got ." + parsed.status() + ")");
-    }
 
-    ReportConfigEntity config = reportConfigService.requireEnabledByReportId(parsed.reportId());
+    ReportConfigService.LandingMatch match =
+        reportConfigService.requireMatchingLandingFile(originalName);
+    ReportConfigEntity config = match.config();
+    ReadyFilenameParser.ParsedReadyFile parsed = match.parsed();
     ReportFormat expected = ReportFormat.parse(config.getFormat());
 
     String landingKey =
         GcsPathBuilder.landingObjectKey(parsed.reportId(), parsed.businessDate(), parsed.leafName());
     String processingKey =
-        GcsPathBuilder.withStatusSuffix(landingKey, ReadyFilenameParser.PROCESSING);
-    String doneKey = GcsPathBuilder.withStatusSuffix(landingKey, ReadyFilenameParser.DONE);
-    String failedKey = GcsPathBuilder.withStatusSuffix(landingKey, ReadyFilenameParser.FAILED);
+        GcsPathBuilder.landingObjectKey(
+            parsed.reportId(),
+            parsed.businessDate(),
+            parsed.withStatus(ReadyFilenameParser.PROCESSING));
+    String doneKey =
+        GcsPathBuilder.landingObjectKey(
+            parsed.reportId(), parsed.businessDate(), parsed.withStatus(ReadyFilenameParser.DONE));
+    String failedKey =
+        GcsPathBuilder.landingObjectKey(
+            parsed.reportId(),
+            parsed.businessDate(),
+            parsed.withStatus(ReadyFilenameParser.FAILED));
 
     String jobId = UUID.randomUUID().toString();
     IngestJobEntity job = new IngestJobEntity();
@@ -113,7 +114,7 @@ public class ReportIngestService {
       // Land as .ready in structured GCS path
       String readyUri = objectStorage.upload(landingKey, staging);
 
-      // Claim: .ready → .processing (avoids double processing)
+      // Claim: ready → processing (preserves trailing literals from the pattern, e.g. .csv)
       processingUri = objectStorage.rename(readyUri, processingKey);
 
       Path workCopy =
@@ -154,7 +155,9 @@ public class ReportIngestService {
               + config.getReportId()
               + "/"
               + expected.name()
-              + "; "
+              + " (pattern "
+              + parsed.inputPattern()
+              + "); "
               + splits.size()
               + " split(s); done at "
               + doneKey);
@@ -183,8 +186,8 @@ public class ReportIngestService {
     String originalName =
         file.getOriginalFilename() == null ? "upload.bin" : file.getOriginalFilename();
 
-    // If the upload uses the .ready naming convention, prefer the GCS landing flow.
-    if (ReadyFilenameParser.isReadyStyle(originalName)) {
+    // If the upload matches a configured landing pattern, prefer the GCS landing flow.
+    if (reportConfigService.matchesAnyLandingPattern(originalName)) {
       return ingestReady(file);
     }
 
@@ -202,8 +205,8 @@ public class ReportIngestService {
               + expected
               + " for reportId="
               + reportId
-              + ". Onboard a separate config for each format, or use "
-              + "{reportId}.{exchange}.{yyyyMMdd}.ready naming.");
+              + ". Onboard a separate config for each format, or use a filename matching the"
+              + " config's inputFilenamePattern.");
     }
 
     IngestJobEntity job = new IngestJobEntity();
@@ -235,7 +238,6 @@ public class ReportIngestService {
 
       for (SplitResult split : splits) {
         Path localSplit = storageProperties.splitsPath().resolve(split.getRelativePath());
-        // Store splits under deterministic report/date folder when possible
         String objectKey = split.getRelativePath();
         String gcsUri = objectStorage.upload(objectKey, localSplit);
         SplitFileEntity entity = persistSplit(split, expected, gcsUri, originalName, jobId);

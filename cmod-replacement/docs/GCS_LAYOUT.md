@@ -2,36 +2,62 @@
 
 Local emulator root: `data/gcs/{bucket}/` (simulates a GCS bucket).
 
-## Landing / source (extensionless)
+## Landing / source
 
-Filename convention (no `.csv` / `.pdf` / `.html`):
+The **input filename pattern is part of the report JSON config**
+(`inputFilenamePattern`). Tokens:
+
+| Token | Meaning |
+|-------|---------|
+| `{reportId}` | Report id (must match the config's `reportId`) |
+| `{exchange}` | Exchange / venue token (optional in pattern) |
+| `{yyyyMMdd}` | Business date from the filename |
+| `{status}` | `ready` \| `processing` \| `done` \| `failed` |
+
+Default pattern:
 
 ```text
-{reportId}.{exchange}.{yyyyMMdd}.ready
+{reportId}.{exchange}.{yyyyMMdd}.{status}
 NITE001.NASDAQ.20260809.ready
+```
+
+CSV with a trailing extension (seeded NITE001 demo):
+
+```text
+{reportId}.{exchange}.{yyyyMMdd}.{status}.csv
+NITE001.test.20260809.ready.csv
+```
+
+Status transitions rebuild the leaf from the same pattern (so trailing `.csv` is
+preserved):
+
+```text
+NITE001.test.20260809.ready.csv
+→ NITE001.test.20260809.processing.csv
+→ NITE001.test.20260809.done.csv
 ```
 
 Deterministic object key (no recursive search):
 
 ```text
 {reportIdLower}/{yyyy}/{MM}/{dd}/{leaf}
-nite001/2026/08/09/NITE001.NASDAQ.20260809.ready
+nite001/2026/08/09/NITE001.test.20260809.ready.csv
 ```
 
 URI:
 
 ```text
-gs://cmod-demo-bucket/nite001/2026/08/09/NITE001.NASDAQ.20260809.ready
+gs://cmod-demo-bucket/nite001/2026/08/09/NITE001.test.20260809.ready.csv
 ```
 
 ### Claim / status suffixes
 
-| Suffix | Meaning |
+| Status | Meaning |
 |--------|---------|
-| `.ready` | Landed, waiting to be claimed |
-| `.processing` | Claimed — rename before split to avoid double processing |
-| `.done` | Successfully processed |
-| `.failed` | Processing failed |
+| `ready` | Landed, waiting to be claimed |
+| `processing` | Claimed — rename before split to avoid double processing |
+| `done` | Successfully processed |
+| `failed` | Processing failed |
 
 ## Split outputs
 
@@ -53,15 +79,16 @@ nite001/2026/08/09/split/nite001.445.20260809
 {
   "reportId": "NITE001",
   "businessDate": "2026-08-09",
-  "filename": "NITE001.NASDAQ.20260809.done"
+  "filename": "NITE001.test.20260809.done.csv"
 }
 ```
 
-Builds `gs://{bucket}/nite001/2026/08/09/NITE001.NASDAQ.20260809.done` directly — no listing.
+Builds `gs://{bucket}/nite001/2026/08/09/NITE001.test.20260809.done.csv` directly — no listing.
 
 For a firm split, set `"filename": "split/nite001.222.20260809"`.
 
 ## Config lookup
 
-reportId is parsed from the landing filename. Exactly **one enabled** config must exist for that
-reportId; its `format` (CSV/TEXT/HTML/PDF) drives processing.
+Landing ingest finds the **enabled config whose `inputFilenamePattern` matches**
+the filename. Captured `{reportId}` must equal that config's `reportId`. Exactly
+one such match is allowed; its `format` (CSV/TEXT/HTML/PDF) drives processing.

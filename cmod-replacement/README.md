@@ -212,6 +212,7 @@ CSV does **not** use line-oriented regex patterns. A CSV config only needs:
 | `format` | yes | Must be `CSV` |
 | `name` | no | Display name |
 | `splitColumnName` | yes | Column whose distinct values drive the split (`split_column_name` alias accepted) |
+| `inputFilenamePattern` | no | Landing filename pattern. Default `{reportId}.{exchange}.{yyyyMMdd}.{status}`. Use `{reportId}.{exchange}.{yyyyMMdd}.{status}.csv` when inputs end with `.csv`. |
 | `outputSplitFilenamePattern` | no | **Filename only** (no directories), e.g. `{reportId}.[firm_id].yyyyMMdd`. Storage path is derived from the date in the report filename. |
 | `enabled` | no | Default `true` |
 
@@ -242,6 +243,7 @@ Example config:
   "format": "CSV",
   "name": "NITE001 — CSV",
   "splitColumnName": "firm_id",
+  "inputFilenamePattern": "{reportId}.{exchange}.{yyyyMMdd}.{status}.csv",
   "outputSplitFilenamePattern": "{reportId}.[firm_id].yyyyMMdd",
   "enabled": true
 }
@@ -255,6 +257,7 @@ Sample configs:
 - [`samples/pos591_config_html.json`](samples/pos591_config_html.json)
 - [`samples/pos591_config_pdf.json`](samples/pos591_config_pdf.json)
 - [`samples/pos591_config_csv.json`](samples/pos591_config_csv.json)
+- [`samples/nite001_config_csv.json`](samples/nite001_config_csv.json)
 
 ---
 
@@ -276,15 +279,25 @@ gs://{bucket}/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.txt
 CSV split leaf names come from `outputSplitFilenamePattern` (default `{reportId}.[firm_id].yyyyMMdd`).
 The directory is always `{reportId}/{yyyy}/{MM}/{dd}/split/` from the date in the report filename.
 
-### Landing `.ready` files (preferred)
+### Landing files (preferred)
+
+`inputFilenamePattern` on the config defines the landing name. Default:
 
 ```text
-{reportId}.{exchange}.{yyyyMMdd}.ready
+{reportId}.{exchange}.{yyyyMMdd}.{status}
 → gs://{bucket}/{reportIdLower}/{yyyy}/{MM}/{dd}/{leaf}
 ```
 
-Claim: `.ready` → `.processing` → `.done` / `.failed`. reportId from filename; format from the
-single enabled onboarded config. See [`docs/GCS_LAYOUT.md`](docs/GCS_LAYOUT.md).
+NITE001 demo uses a trailing `.csv`:
+
+```text
+{reportId}.{exchange}.{yyyyMMdd}.{status}.csv
+NITE001.test.20260809.ready.csv
+```
+
+Claim rebuilds the leaf from the same pattern: `ready` → `processing` → `done` / `failed`.
+Matching is by `inputFilenamePattern` + captured `reportId`; format comes from that config.
+See [`docs/GCS_LAYOUT.md`](docs/GCS_LAYOUT.md).
 
 External download without search: `POST /api/gcs/resolve` / `POST /api/gcs/download` with
 `{ reportId, businessDate, filename }`.

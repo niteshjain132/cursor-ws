@@ -53,6 +53,13 @@ public class ReportConfigEntity {
   @Column(length = 1024)
   private String outputSplitFilenamePattern;
 
+  /**
+   * Landing input filename pattern with tokens {@code {reportId}} {@code {exchange}} {@code
+   * {yyyyMMdd}} {@code {status}}. Example: {@code {reportId}.{exchange}.{yyyyMMdd}.{status}.csv}
+   */
+  @Column(length = 1024)
+  private String inputFilenamePattern;
+
   private boolean enabled = true;
 
   @Lob
@@ -157,6 +164,14 @@ public class ReportConfigEntity {
 
   public void setOutputSplitFilenamePattern(String outputSplitFilenamePattern) {
     this.outputSplitFilenamePattern = outputSplitFilenamePattern;
+  }
+
+  public String getInputFilenamePattern() {
+    return inputFilenamePattern;
+  }
+
+  public void setInputFilenamePattern(String inputFilenamePattern) {
+    this.inputFilenamePattern = inputFilenamePattern;
   }
 
   public boolean isEnabled() {

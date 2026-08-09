@@ -132,12 +132,13 @@
           <header class="panel-head">
             <h1>Upload &amp; split</h1>
             <p class="lede">
-              Preferred: drop a landing file named
-              <code>{reportId}.{exchange}.{yyyyMMdd}.ready</code>
-              (e.g. <code>NITE001.NASDAQ.20260809.ready</code>). reportId is read from the filename;
-              format comes from the onboarded config. The file is stored under
-              <code>/{reportId}/{yyyy}/{mm}/{dd}/</code> and renamed to
-              <code>.processing</code> while work runs.
+              Preferred: drop a landing file that matches the config's
+              <code>inputFilenamePattern</code> (e.g.
+              <code>NITE001.test.20260809.ready.csv</code> when the pattern is
+              <code>{reportId}.{exchange}.{yyyyMMdd}.{status}.csv</code>). reportId
+              is read from the filename; format comes from the matched config. The
+              file is stored under <code>/{reportId}/{yyyy}/{mm}/{dd}/</code> and
+              renamed <code>ready → processing</code> while work runs.
             </p>
           </header>
 
@@ -145,7 +146,7 @@
             <label>
               Mode
               <select id="upload-mode">
-                <option value="ready">Landing .ready (reportId from filename)</option>
+                <option value="ready">Landing file (match inputFilenamePattern)</option>
                 <option value="classic">Classic (pick reportId + format)</option>
               </select>
             </label>
@@ -156,7 +157,7 @@
             <label class="file-drop">
               <span class="file-drop-title">Report file</span>
               <span class="file-drop-hint"
-                >.ready · or classic .txt / .html / .pdf / .csv</span
+                >landing pattern · or classic .txt / .html / .pdf / .csv</span
               >
               <input id="upload-file" type="file" required />
             </label>

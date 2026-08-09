@@ -18,6 +18,7 @@ function sampleConfigFor(format) {
       description:
         "CME POS591 clearing report onboarded for CSV only. Split by firm_id column.",
       splitColumnName: "firm_id",
+      inputFilenamePattern: "{reportId}.{exchange}.{yyyyMMdd}.{status}",
       outputSplitFilenamePattern: "{reportId}.[firm_id].yyyyMMdd",
       enabled: true,
     };
@@ -27,6 +28,7 @@ function sampleConfigFor(format) {
     format,
     name: `POS591 — ${format}`,
     description: `CME POS591 clearing report onboarded for ${format} only. Other formats need their own config.`,
+    inputFilenamePattern: "{reportId}.{exchange}.{yyyyMMdd}.{status}",
   };
 }
 
@@ -117,6 +119,8 @@ function configToEditableJson(c) {
     format,
     name: c.name || "",
     description: c.description || "",
+    inputFilenamePattern:
+      c.inputFilenamePattern || "{reportId}.{exchange}.{yyyyMMdd}.{status}",
     enabled: c.enabled !== false,
   };
   if (format === "CSV") {

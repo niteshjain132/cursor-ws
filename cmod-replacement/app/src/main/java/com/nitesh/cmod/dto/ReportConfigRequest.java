@@ -44,6 +44,13 @@ public class ReportConfigRequest {
   @JsonAlias("output_split_filename_pattern")
   private String outputSplitFilenamePattern;
 
+  /**
+   * Landing filename pattern. Tokens: {@code {reportId}} {@code {exchange}} {@code {yyyyMMdd}}
+   * {@code {status}}. Example: {@code {reportId}.{exchange}.{yyyyMMdd}.{status}.csv}
+   */
+  @JsonAlias("input_filename_pattern")
+  private String inputFilenamePattern;
+
   private boolean enabled = true;
 
   public String getReportId() {
@@ -132,6 +139,14 @@ public class ReportConfigRequest {
 
   public void setOutputSplitFilenamePattern(String outputSplitFilenamePattern) {
     this.outputSplitFilenamePattern = outputSplitFilenamePattern;
+  }
+
+  public String getInputFilenamePattern() {
+    return inputFilenamePattern;
+  }
+
+  public void setInputFilenamePattern(String inputFilenamePattern) {
+    this.inputFilenamePattern = inputFilenamePattern;
   }
 
   public boolean isEnabled() {

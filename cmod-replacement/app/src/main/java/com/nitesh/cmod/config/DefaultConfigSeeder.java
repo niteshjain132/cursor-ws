@@ -1,6 +1,7 @@
 package com.nitesh.cmod.config;
 
 import com.nitesh.cmod.dto.ReportConfigRequest;
+import com.nitesh.cmod.parser.ReadyFilenameParser;
 import com.nitesh.cmod.parser.SplitFilenamePattern;
 import com.nitesh.cmod.service.ReportConfigService;
 import java.util.List;
@@ -29,7 +30,7 @@ public class DefaultConfigSeeder implements ApplicationRunner {
     // POS591 CSV — also usable via classic upload
     reportConfigService.upsert(basePos591("CSV"));
 
-    // NITE001 — single enabled config for .ready landing (reportId from filename)
+    // NITE001 — landing demo with inputFilenamePattern ending in .csv
     reportConfigService.upsert(nite001Csv());
   }
 
@@ -43,6 +44,7 @@ public class DefaultConfigSeeder implements ApplicationRunner {
             + format
             + " only. Other formats require their own config row.");
     request.setEnabled(true);
+    request.setInputFilenamePattern(ReadyFilenameParser.DEFAULT_INPUT_PATTERN);
 
     if ("CSV".equals(format)) {
       request.setSplitColumnName("firm_id");
@@ -65,10 +67,11 @@ public class DefaultConfigSeeder implements ApplicationRunner {
     request.setFormat("CSV");
     request.setName("NITE001 — CSV");
     request.setDescription(
-        "Demo report for extensionless landing files like NITE001.NASDAQ.20260809.ready. "
-            + "Exactly one enabled config per reportId for .ready processing.");
+        "Demo report for landing files like NITE001.test.20260809.ready.csv. "
+            + "inputFilenamePattern is part of the JSON config.");
     request.setSplitColumnName("firm_id");
     request.setOutputSplitFilenamePattern(SplitFilenamePattern.DEFAULT_CSV);
+    request.setInputFilenamePattern("{reportId}.{exchange}.{yyyyMMdd}.{status}.csv");
     request.setEnabled(true);
     return request;
   }
