@@ -16,8 +16,8 @@ H2 console: http://localhost:8080/h2-console
 
 ## UI tabs
 
-1. **Onboard config** — paste/upload JSON report definition (regexes for header, date, firm split).
-2. **Upload report** — pick onboarded `reportId`, upload `.txt`, stream-split by firm.
+1. **Onboard config** — paste/upload JSON report definition (patterns + `supportedFormats` + optional `csv` mapping).
+2. **Upload report** — pick onboarded `reportId`, upload `.txt` / `.html` / `.pdf` / `.csv`.
 3. **Processed files** — filter splits by report / firm / exchange / business date; download.
 
 ## API
@@ -38,6 +38,12 @@ H2 console: http://localhost:8080/h2-console
 | HTML (`.html`) | Jsoup text extract → state machine |
 | PDF (`.pdf`) | PDFBox text extract → state machine |
 | CSV (`.csv`) | Column-based firm split (`csv` mapping in config) |
+
+## Storage
+
+- Metadata: **H2 in-memory**
+- Split files: `data/splits/{reportId}/{yyyy}/{mm}/{dd}/firm_{id}/{subId}.{txt|csv}`
+- Uploads: `data/uploads/`
 
 ## Tests
 
