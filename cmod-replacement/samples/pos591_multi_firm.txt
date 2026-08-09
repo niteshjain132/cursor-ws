@@ -1,0 +1,27 @@
+1POS591                     DAILY TRADE AND POSITION REGISTER                     BUSINESS DATE: 06/05/2026                     PAGE: 1
+ Exch: CME  Firm: 445 CANTOR FITZGERALD  Origin: CUST  Position ACC: 445 CANTOR FITZGERALD  Profile: ZPLUS
+------------------------------------------------------------------------------------------------------------------------
+ TRADE DATE  BUY/SELL  QTY      PRICE       CONTRACT                 ACCOUNT
+ 06/05/2026  B         10       5250.50     ES JUN26                 445-001
+ 06/05/2026  S         5        5251.00     ES JUN26                 445-001
+------------------------------------------------------------------------------------------------------------------------
+ *** CONTRACT TOTALS ***
+ ES JUN26  BUY 10  SELL 5  NET LONG 5
+------------------------------------------------------------------------------------------------------------------------
+1POS591                     DAILY TRADE AND POSITION REGISTER                     BUSINESS DATE: 06/05/2026                     PAGE: 2
+ Exch: CME  Firm: 445 CANTOR FITZGERALD  Origin: CUST  Position ACC: 445 CANTOR FITZGERALD  Profile: ZPLUS
+------------------------------------------------------------------------------------------------------------------------
+ 06/05/2026  B         2        412.25      NQ JUN26                 445-002
+ *** PRODUCT TOTALS ***
+ EQUITY INDEX NET LONG 7
+------------------------------------------------------------------------------------------------------------------------
+1POS591                     DAILY TRADE AND POSITION REGISTER                     BUSINESS DATE: 06/05/2026                     PAGE: 3
+ Exch: CME  Firm: 912 EXAMPLE CAPITAL LLC  Origin: CUST  Position ACC: 912 EXAMPLE CAPITAL LLC  Profile: ZPLUS
+------------------------------------------------------------------------------------------------------------------------
+ TRADE DATE  BUY/SELL  QTY      PRICE       CONTRACT                 ACCOUNT
+ 06/05/2026  B         100      98.50       ZN JUN26                 912-010
+ 06/05/2026  S         40       98.55       ZN JUN26                 912-010
+------------------------------------------------------------------------------------------------------------------------
+ *** CONTRACT TOTALS ***
+ ZN JUN26  BUY 100  SELL 40  NET LONG 60
+------------------------------------------------------------------------------------------------------------------------

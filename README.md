@@ -7,6 +7,7 @@ Personal workspace monorepo for experiments and tools. Each top-level folder is 
 | Module | Description |
 |--------|-------------|
 | [`auto-rikshaw`](auto-rikshaw/) | Rickshaw Run — Vite browser game |
+| [`cmod-replacement`](cmod-replacement/) | IBM CMOD replacement — streaming POS591 parser, metadata API, Navigator UI (plan) |
 | [`project-hub-compose`](project-hub-compose/) | Project Hub — Compose Desktop + Kotlin + Spring (recommended) |
 | [`project-hub-desktop`](project-hub-desktop/) | Project Hub — earlier Swing + FlatLaf version |
 | [`project-hub`](project-hub/) | Project Hub — Vite + Express browser version |
