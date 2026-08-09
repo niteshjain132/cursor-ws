@@ -22,11 +22,27 @@ public class ReportIngestController {
     this.reportIngestService = reportIngestService;
   }
 
+  /**
+   * Preferred: upload {@code NITE001.NASDAQ.20260809.ready}. reportId is parsed from the filename;
+   * format comes from the onboarded config. File is stored under {@code
+   * gs://bucket/{reportId}/{yyyy}/{mm}/{dd}/...} and claimed {@code .ready → .processing}.
+   */
+  @PostMapping(path = "/ready", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public IngestJobResponse uploadReady(@RequestPart("file") MultipartFile file) {
+    return reportIngestService.ingestReady(file);
+  }
+
+  /** Legacy: explicit reportId + format. Also auto-routes .ready filenames to the landing flow. */
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public IngestJobResponse upload(
-      @RequestParam("reportId") String reportId,
-      @RequestParam("format") String format,
+      @RequestParam(value = "reportId", required = false) String reportId,
+      @RequestParam(value = "format", required = false) String format,
       @RequestPart("file") MultipartFile file) {
+    String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename();
+    if (name.toLowerCase().endsWith(".ready")
+        || (reportId == null || reportId.isBlank())) {
+      return reportIngestService.ingestReady(file);
+    }
     return reportIngestService.ingest(reportId, format, file);
   }
 

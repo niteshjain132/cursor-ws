@@ -12,14 +12,14 @@ class SplitFilenamePatternTest {
   void rendersFlatFirmIdDatePattern() {
     String out =
         SplitFilenamePattern.render(
-            "pos591.[firm_id].yyyyMMdd.csv",
+            "pos591.[firm_id].yyyyMMdd",
             "POS591",
             "CSV",
             "firm_id",
             "445",
             LocalDate.of(2026, 6, 5),
             1);
-    assertEquals("pos591.445.20260605.csv", out);
+    assertEquals("pos591.445.20260605", out);
   }
 
   @Test
@@ -33,7 +33,7 @@ class SplitFilenamePatternTest {
             "912",
             LocalDate.of(2026, 8, 9),
             1);
-    assertEquals("pos591.912.20260809.csv", out);
+    assertEquals("pos591/2026/08/09/split/pos591.912.20260809", out);
   }
 
   @Test

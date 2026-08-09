@@ -126,25 +126,33 @@
           <header class="panel-head">
             <h1>Upload &amp; split</h1>
             <p class="lede">
-              Choose an onboarded <strong>report ID + format</strong> pair, then upload a matching
-              file. A TEXT config will reject PDF/HTML/CSV uploads.
+              Preferred: drop a landing file named
+              <code>{reportId}.{exchange}.{yyyyMMdd}.ready</code>
+              (e.g. <code>NITE001.NASDAQ.20260809.ready</code>). reportId is read from the filename;
+              format comes from the onboarded config. The file is stored under
+              <code>/{reportId}/{yyyy}/{mm}/{dd}/</code> and renamed to
+              <code>.processing</code> while work runs.
             </p>
           </header>
 
           <form id="upload-form" class="stack panel-body">
             <label>
+              Mode
+              <select id="upload-mode">
+                <option value="ready">Landing .ready (reportId from filename)</option>
+                <option value="classic">Classic (pick reportId + format)</option>
+              </select>
+            </label>
+            <label id="upload-config-wrap">
               Report configuration
-              <select id="upload-report-id" required></select>
+              <select id="upload-report-id"></select>
             </label>
             <label class="file-drop">
               <span class="file-drop-title">Report file</span>
-              <span class="file-drop-hint">.txt · .html · .pdf · .csv</span>
-              <input
-                id="upload-file"
-                type="file"
-                accept=".txt,.text,.html,.htm,.pdf,.csv,text/plain,text/html,text/csv,application/pdf"
-                required
-              />
+              <span class="file-drop-hint"
+                >.ready · or classic .txt / .html / .pdf / .csv</span
+              >
+              <input id="upload-file" type="file" required />
             </label>
             <div class="actions">
               <button type="button" id="hint-sample" class="btn ghost">

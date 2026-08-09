@@ -10,6 +10,7 @@ import com.nitesh.cmod.parser.SplitFilenamePattern;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.repository.ReportConfigRepository;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,40 @@ public class ReportConfigService {
           "Report config is disabled: " + reportId + " / " + parsed.name());
     }
     return entity;
+  }
+
+  /**
+   * Resolve config from a landing filename's reportId alone. Exactly one enabled config must exist
+   * for that reportId (format comes from the onboarded config, not the file extension).
+   */
+  @Transactional(readOnly = true)
+  public ReportConfigEntity requireEnabledByReportId(String reportId) {
+    if (reportId == null || reportId.isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reportId is required");
+    }
+    List<ReportConfigEntity> matches =
+        repository.findByIdReportIdIgnoreCase(reportId.trim()).stream()
+            .filter(ReportConfigEntity::isEnabled)
+            .toList();
+    if (matches.isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.NOT_FOUND,
+          "No enabled report config for reportId="
+              + reportId
+              + ". Onboard a config first; format is taken from that config.");
+    }
+    if (matches.size() > 1) {
+      String formats =
+          matches.stream().map(ReportConfigEntity::getFormat).sorted().reduce((a, b) -> a + ", " + b).orElse("");
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Ambiguous reportId="
+              + reportId
+              + " — multiple enabled formats ("
+              + formats
+              + "). Keep one enabled config per reportId for .ready landing files.");
+    }
+    return matches.get(0);
   }
 
   @Transactional

@@ -18,7 +18,8 @@ function sampleConfigFor(format) {
       description:
         "CME POS591 clearing report onboarded for CSV only. Split by firm_id column.",
       splitColumnName: "firm_id",
-      outputSplitFilenamePattern: "pos591.[firm_id].yyyyMMdd.csv",
+      outputSplitFilenamePattern:
+        "{reportId}/{yyyy}/{MM}/{dd}/split/{reportId}.[firm_id].yyyyMMdd",
       enabled: true,
     };
   }
@@ -196,22 +197,23 @@ document.getElementById("upload-form").addEventListener("submit", async (e) => {
   const result = document.getElementById("upload-result");
   result.hidden = true;
   try {
-    const selected = document.getElementById("upload-report-id").value;
-    if (!selected || !selected.includes("::")) {
-      throw new Error("Select an onboarded report ID + format");
-    }
-    const [reportId, format] = selected.split("::");
+    const mode = document.getElementById("upload-mode")?.value || "ready";
     const file = document.getElementById("upload-file").files?.[0];
     if (!file) throw new Error("Choose a report file to upload");
     const form = new FormData();
     form.append("file", file);
-    const job = await api(
-      `/api/ingest?reportId=${encodeURIComponent(reportId)}&format=${encodeURIComponent(format)}`,
-      {
-        method: "POST",
-        body: form,
+
+    let url = "/api/ingest/ready";
+    if (mode === "classic") {
+      const selected = document.getElementById("upload-report-id").value;
+      if (!selected || !selected.includes("::")) {
+        throw new Error("Select an onboarded report ID + format");
       }
-    );
+      const [reportId, format] = selected.split("::");
+      url = `/api/ingest?reportId=${encodeURIComponent(reportId)}&format=${encodeURIComponent(format)}`;
+    }
+
+    const job = await api(url, { method: "POST", body: form });
     showStatus(
       status,
       `Job ${job.status}: ${job.message || ""} (${job.splitCount} split file(s))`,
@@ -236,6 +238,18 @@ document.getElementById("upload-form").addEventListener("submit", async (e) => {
     showStatus(status, err.message, "error");
   }
 });
+
+function syncUploadMode() {
+  const mode = document.getElementById("upload-mode")?.value || "ready";
+  const wrap = document.getElementById("upload-config-wrap");
+  const select = document.getElementById("upload-report-id");
+  if (!wrap || !select) return;
+  const classic = mode === "classic";
+  wrap.hidden = !classic;
+  select.required = classic;
+}
+document.getElementById("upload-mode")?.addEventListener("change", syncUploadMode);
+syncUploadMode();
 
 document.getElementById("filter-form").addEventListener("submit", async (e) => {
   e.preventDefault();

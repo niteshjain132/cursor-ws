@@ -27,6 +27,12 @@ public final class CsvFirmSplitter {
 
   public static List<SplitResult> split(
       ReportConfigEntity config, Path sourceFile, Path splitsRoot) throws Exception {
+    return split(config, sourceFile, splitsRoot, LocalDate.now());
+  }
+
+  public static List<SplitResult> split(
+      ReportConfigEntity config, Path sourceFile, Path splitsRoot, LocalDate businessDate)
+      throws Exception {
     String splitColumn = config.getSplitColumnName();
     if (splitColumn == null || splitColumn.isBlank()) {
       throw new IllegalArgumentException(
@@ -40,7 +46,7 @@ public final class CsvFirmSplitter {
 
     Map<String, SplitBucket> buckets = new LinkedHashMap<>();
     Map<String, Integer> subIds = new HashMap<>();
-    LocalDate ingestDate = LocalDate.now();
+    LocalDate date = businessDate == null ? LocalDate.now() : businessDate;
 
     CSVFormat format =
         CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setDelimiter(',').build();
@@ -69,7 +75,7 @@ public final class CsvFirmSplitter {
                   config.getFormat(),
                   splitColumn,
                   splitValue,
-                  ingestDate,
+                  date,
                   subId);
           Path out = splitsRoot.resolve(relative);
           Files.createDirectories(out.getParent());
@@ -85,7 +91,7 @@ public final class CsvFirmSplitter {
           if (!headerNames.isEmpty()) {
             printer.printRecord(headerNames);
           }
-          bucket = new SplitBucket(splitValue, ingestDate, relative, printer, headerNames);
+          bucket = new SplitBucket(splitValue, date, relative, printer, headerNames);
           buckets.put(splitValue, bucket);
         }
 

@@ -19,8 +19,9 @@ import java.util.regex.Pattern;
  */
 public final class SplitFilenamePattern {
 
-  /** Default flat filename style requested for CSV splits. */
-  public static final String DEFAULT_CSV = "{reportId}.[firm_id].yyyyMMdd.csv";
+  /** Default split object key under the date folder (extensionless). */
+  public static final String DEFAULT_CSV =
+      "{reportId}/{yyyy}/{MM}/{dd}/split/{reportId}.[firm_id].yyyyMMdd";
 
   private static final Pattern UNSAFE = Pattern.compile("[^a-zA-Z0-9._-]+");
   private static final Pattern BRACKET = Pattern.compile("\\[([^\\]]+)\\]");

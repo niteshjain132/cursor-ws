@@ -1,50 +1,64 @@
 # GCS Layout
 
-## Buckets
+Local emulator root: `data/gcs/{bucket}/` (simulates a GCS bucket).
 
-Recommend one bucket (or separate landing vs serving):
+## Landing / source (extensionless)
 
-- `gs://<org>-clearing-reports`
-
-## Paths
-
-### Landing (raw ingest)
+Filename convention (no `.csv` / `.pdf` / `.html`):
 
 ```text
-landing/raw/{yyyy}/{mm}/{dd}/{originalFilename}
+{reportId}.{exchange}.{yyyyMMdd}.ready
+NITE001.NASDAQ.20260809.ready
 ```
 
-### Split outputs (searchable / downloadable)
+Deterministic object key (no recursive search):
 
 ```text
-{reportId}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.txt
+{reportIdLower}/{yyyy}/{MM}/{dd}/{leaf}
+nite001/2026/08/09/NITE001.NASDAQ.20260809.ready
 ```
 
-Example:
+URI:
 
 ```text
-gs://clearing-reports/POS591/2026/06/05/firm_445/0001.txt
-gs://clearing-reports/POS591/2026/06/05/firm_445/0002.txt
-gs://clearing-reports/POS591/2026/06/05/firm_912/0001.txt
+gs://cmod-demo-bucket/nite001/2026/08/09/NITE001.NASDAQ.20260809.ready
 ```
 
-### Dead letters
+### Claim / status suffixes
+
+| Suffix | Meaning |
+|--------|---------|
+| `.ready` | Landed, waiting to be claimed |
+| `.processing` | Claimed — rename before split to avoid double processing |
+| `.done` | Successfully processed |
+| `.failed` | Processing failed |
+
+## Split outputs
+
+Same date folder, under `split/`:
 
 ```text
-deadletter/{yyyy}/{mm}/{dd}/{originalFilename}.{reason}.txt
+{reportIdLower}/{yyyy}/{MM}/{dd}/split/{reportIdLower}.{splitValue}.{yyyyMMdd}
+nite001/2026/08/09/split/nite001.222.20260809
 ```
 
-## Naming rules
+## External download (compose URI from body)
 
-- `{yyyy}/{mm}/{dd}` derived from `businessDate`, not ingest clock.
-- `firm_{firmId}` zero-padded only if product standard requires; default: raw id (`firm_445`).
-- `{subId}` zero-padded 4 digits, monotonic per (`reportId`, `businessDate`, `firmId`) within one parse job.
-- Object content-type: `text/plain; charset=utf-8`.
+`POST /api/gcs/resolve` or `POST /api/gcs/download`:
 
-## IAM (sketch)
+```json
+{
+  "reportId": "NITE001",
+  "businessDate": "2026-08-09",
+  "filename": "NITE001.NASDAQ.20260809.done"
+}
+```
 
-| Principal | Roles |
-|-----------|-------|
-| Parser job SA | `storage.objectCreator` / `objectViewer` on landing + splits |
-| API SA | `storage.objectViewer` + ability to sign blobs (or IAM signBlob) |
-| Humans | no direct object ACLs; access via signed URLs only |
+Builds `gs://{bucket}/nite001/2026/08/09/NITE001.NASDAQ.20260809.done` directly — no listing.
+
+For a firm split, set `"filename": "split/nite001.222.20260809"`.
+
+## Config lookup
+
+reportId is parsed from the landing filename. Exactly **one enabled** config must exist for that
+reportId; its `format` (CSV/TEXT/HTML/PDF) drives processing.
