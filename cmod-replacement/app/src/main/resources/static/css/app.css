@@ -694,7 +694,7 @@ code {
   grid-template-columns: 1.15fr 1fr;
 }
 
-#panel-dashboard {
+#panel-dashboard:not([hidden]) {
   display: flex;
   flex-direction: column;
   gap: 1.25rem; /* consistent space between dashboard widgets */
