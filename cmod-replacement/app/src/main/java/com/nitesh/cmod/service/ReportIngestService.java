@@ -8,6 +8,7 @@ import com.nitesh.cmod.dto.ApiDtos.IngestJobResponse;
 import com.nitesh.cmod.dto.ApiDtos.SplitFileResponse;
 import com.nitesh.cmod.parser.ReportSplitRunner;
 import com.nitesh.cmod.parser.SplitResult;
+import com.nitesh.cmod.parser.format.FormatLabels;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.repository.IngestJobRepository;
@@ -115,8 +116,7 @@ public class ReportIngestService {
         SplitFileEntity entity = new SplitFileEntity();
         entity.setId(UUID.randomUUID().toString());
         entity.setReportId(split.getReportId());
-        entity.setSourceFormat(
-            split.getSourceFormat() == null ? expected.name() : split.getSourceFormat());
+        entity.setSourceFormat(expected.name());
         entity.setBusinessDate(split.getBusinessDate());
         entity.setExchange(split.getExchange());
         entity.setFirmId(split.getFirmId());
@@ -183,10 +183,13 @@ public class ReportIngestService {
   }
 
   private SplitFileResponse toSplitResponse(SplitFileEntity e) {
+    String format =
+        FormatLabels.inferFromPaths(
+            e.getSourceFormat(), e.getStoragePath(), e.getGcsPath(), e.getSourceFileName());
     return new SplitFileResponse(
         e.getId(),
         e.getReportId(),
-        e.getSourceFormat(),
+        format,
         e.getBusinessDate(),
         e.getExchange(),
         e.getFirmId(),

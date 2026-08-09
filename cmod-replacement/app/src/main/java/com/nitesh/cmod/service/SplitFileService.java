@@ -2,6 +2,7 @@ package com.nitesh.cmod.service;
 
 import com.nitesh.cmod.domain.SplitFileEntity;
 import com.nitesh.cmod.dto.ApiDtos.SplitFileResponse;
+import com.nitesh.cmod.parser.format.FormatLabels;
 import com.nitesh.cmod.repository.SplitFileRepository;
 import com.nitesh.cmod.storage.ObjectStorage;
 import java.io.InputStream;
@@ -134,10 +135,13 @@ public class SplitFileService {
   }
 
   private SplitFileResponse toResponse(SplitFileEntity e) {
+    String format =
+        FormatLabels.inferFromPaths(
+            e.getSourceFormat(), e.getStoragePath(), e.getGcsPath(), e.getSourceFileName());
     return new SplitFileResponse(
         e.getId(),
         e.getReportId(),
-        e.getSourceFormat(),
+        format,
         e.getBusinessDate(),
         e.getExchange(),
         e.getFirmId(),

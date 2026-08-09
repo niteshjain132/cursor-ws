@@ -276,9 +276,10 @@ async function refreshSplits() {
     const tr = document.createElement("tr");
     const gcs = s.gcsPath || "";
     const gcsShort = gcs.length > 48 ? gcs.slice(0, 45) + "…" : gcs;
+    const formatLabel = displayFormat(s.sourceFormat, s.gcsPath, s.sourceFileName);
     tr.innerHTML = `
       <td>${escapeHtml(s.reportId)}</td>
-      <td><span class="format-badge">${escapeHtml(s.sourceFormat || "")}</span></td>
+      <td><span class="format-badge">${escapeHtml(formatLabel)}</span></td>
       <td>${escapeHtml(s.firmId || "")}</td>
       <td>${escapeHtml(s.firmName || "")}</td>
       <td>${escapeHtml(s.exchange || "")}</td>
@@ -290,6 +291,20 @@ async function refreshSplits() {
     `;
     tbody.appendChild(tr);
   });
+}
+
+function displayFormat(sourceFormat, gcsPath, sourceFileName) {
+  const raw = (sourceFormat || "").trim().toUpperCase();
+  if (raw === "TEXT" || raw === "TXT") return "text";
+  if (raw === "HTML" || raw === "HTM") return "html";
+  if (raw === "PDF") return "pdf";
+  if (raw === "CSV") return "csv";
+  const path = `${gcsPath || ""} ${sourceFileName || ""}`.toLowerCase();
+  if (path.includes(".html") || path.includes("/html/")) return "html";
+  if (path.includes(".pdf") || path.includes("/pdf/")) return "pdf";
+  if (path.includes(".csv") || path.includes("/csv/")) return "csv";
+  if (path.includes(".txt") || path.includes("/text/")) return "text";
+  return "text";
 }
 
 function escapeHtml(value) {
