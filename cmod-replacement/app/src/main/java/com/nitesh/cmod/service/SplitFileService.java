@@ -8,7 +8,8 @@ import com.nitesh.cmod.storage.ObjectStorage;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.List;
-import org.springframework.core.io.InputStreamResource;
+import java.util.Locale;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -54,20 +55,28 @@ public class SplitFileService {
   /**
    * Search returns DB metadata only. Download resolves the stored {@code gcsPath} via object
    * storage.
+   *
+   * <p>Content is buffered into a {@link ByteArrayResource} so Spring can safely measure length
+   * without consuming a one-shot {@code InputStream} twice (which breaks {@code
+   * InputStreamResource} downloads).
    */
   @Transactional(readOnly = true)
   public Resource loadContent(String id) {
     SplitFileEntity entity = require(id);
+    String filename = downloadFileName(entity);
     try {
       if (!objectStorage.exists(entity.getGcsPath())) {
         throw new ResponseStatusException(
             HttpStatus.NOT_FOUND, "GCS object missing for " + entity.getGcsPath());
       }
-      InputStream in = objectStorage.open(entity.getGcsPath());
-      return new InputStreamResource(in) {
+      byte[] bytes;
+      try (InputStream in = objectStorage.open(entity.getGcsPath())) {
+        bytes = in.readAllBytes();
+      }
+      return new ByteArrayResource(bytes) {
         @Override
         public String getFilename() {
-          return downloadFileName(id);
+          return filename;
         }
       };
     } catch (ResponseStatusException e) {
@@ -82,15 +91,26 @@ public class SplitFileService {
 
   @Transactional(readOnly = true)
   public String downloadFileName(String id) {
-    SplitFileEntity entity = require(id);
-    String storage = entity.getStoragePath();
+    return downloadFileName(require(id));
+  }
+
+  private static String downloadFileName(SplitFileEntity entity) {
+    String storage = entity.getStoragePath() == null ? "" : entity.getStoragePath();
+    String gcs = entity.getGcsPath() == null ? "" : entity.getGcsPath();
+    String source = storage.isBlank() ? gcs : storage;
     String ext = "txt";
-    int dot = storage.lastIndexOf('.');
-    if (dot >= 0) {
-      ext = storage.substring(dot + 1);
+    int slash = Math.max(source.lastIndexOf('/'), source.lastIndexOf('\\'));
+    String leaf = slash >= 0 ? source.substring(slash + 1) : source;
+    int dot = leaf.lastIndexOf('.');
+    if (dot >= 0 && dot < leaf.length() - 1) {
+      ext = leaf.substring(dot + 1);
+    } else if (entity.getSourceFormat() != null) {
+      ext = entity.getSourceFormat().equalsIgnoreCase("CSV") ? "csv" : "txt";
     }
     String format =
-        entity.getSourceFormat() == null ? "UNK" : entity.getSourceFormat().toLowerCase();
+        entity.getSourceFormat() == null
+            ? "unk"
+            : entity.getSourceFormat().toLowerCase(Locale.ROOT);
     return entity.getReportId()
         + "_"
         + format
@@ -105,14 +125,20 @@ public class SplitFileService {
   @Transactional(readOnly = true)
   public MediaType mediaTypeFor(String id) {
     SplitFileEntity entity = require(id);
-    String storage = entity.getStoragePath().toLowerCase();
-    if (storage.endsWith(".csv")) {
+    String hint =
+        ((entity.getStoragePath() == null ? "" : entity.getStoragePath())
+                + " "
+                + (entity.getGcsPath() == null ? "" : entity.getGcsPath())
+                + " "
+                + (entity.getSourceFormat() == null ? "" : entity.getSourceFormat()))
+            .toLowerCase(Locale.ROOT);
+    if (hint.contains(".csv") || hint.contains("csv")) {
       return MediaType.parseMediaType("text/csv");
     }
-    if (storage.endsWith(".html") || storage.endsWith(".htm")) {
+    if (hint.contains(".html") || hint.contains(".htm") || hint.contains("html")) {
       return MediaType.TEXT_HTML;
     }
-    if (storage.endsWith(".pdf")) {
+    if (hint.contains(".pdf") || hint.contains("pdf")) {
       return MediaType.APPLICATION_PDF;
     }
     return MediaType.TEXT_PLAIN;
