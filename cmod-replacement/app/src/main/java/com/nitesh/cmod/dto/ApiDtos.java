@@ -26,6 +26,7 @@ public final class ApiDtos {
   public record SplitFileResponse(
       String id,
       String reportId,
+      String sourceFormat,
       LocalDate businessDate,
       String exchange,
       String firmId,

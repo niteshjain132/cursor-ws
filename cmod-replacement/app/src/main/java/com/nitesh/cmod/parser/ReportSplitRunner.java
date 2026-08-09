@@ -6,6 +6,7 @@ import com.nitesh.cmod.dto.CsvMapping;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.parser.format.ReportLineExtractor;
+import com.nitesh.cmod.sidecar.PythonSidecarClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,15 +17,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
 
 /** Compiles onboarded JSON config and runs format-aware streaming splits. */
-public final class ReportSplitRunner {
+@Service
+public class ReportSplitRunner {
 
+  private static final Logger log = LoggerFactory.getLogger(ReportSplitRunner.class);
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
-  private ReportSplitRunner() {}
+  private final PythonSidecarClient pythonSidecarClient;
 
-  public static StreamingReportSplitter.CompiledConfig compile(ReportConfigEntity config) {
+  public ReportSplitRunner(PythonSidecarClient pythonSidecarClient) {
+    this.pythonSidecarClient = pythonSidecarClient;
+  }
+
+  public StreamingReportSplitter.CompiledConfig compile(ReportConfigEntity config) {
     DateTimeFormatter formatter =
         DateTimeFormatter.ofPattern(config.getDateFormat(), Locale.US);
     return new StreamingReportSplitter.CompiledConfig(
@@ -36,12 +46,7 @@ public final class ReportSplitRunner {
         formatter);
   }
 
-  public static List<SplitResult> splitToDirectory(
-      ReportConfigEntity config, Path sourceFile, Path splitsRoot) throws Exception {
-    return splitToDirectory(config, sourceFile, splitsRoot, null, null);
-  }
-
-  public static List<SplitResult> splitToDirectory(
+  public List<SplitResult> splitToDirectory(
       ReportConfigEntity config,
       Path sourceFile,
       Path splitsRoot,
@@ -55,13 +60,14 @@ public final class ReportSplitRunner {
 
     if (configured == ReportFormat.CSV) {
       CsvMapping mapping = resolveCsvMapping(config);
-      return CsvFirmSplitter.split(config, mapping, sourceFile, splitsRoot);
+      List<SplitResult> splits = CsvFirmSplitter.split(config, mapping, sourceFile, splitsRoot);
+      return annotateFormat(splits, configured.name());
     }
 
     return splitLineOriented(config, sourceFile, splitsRoot, configured);
   }
 
-  private static List<SplitResult> splitLineOriented(
+  private List<SplitResult> splitLineOriented(
       ReportConfigEntity config, Path sourceFile, Path splitsRoot, ReportFormat format)
       throws Exception {
     StreamingReportSplitter.CompiledConfig compiled = compile(config);
@@ -76,10 +82,18 @@ public final class ReportSplitRunner {
               String mm = String.format("%02d", firm.businessDate.getMonthValue());
               String dd = String.format("%02d", firm.businessDate.getDayOfMonth());
               String sub = String.format("%04d", firm.subId);
+              // Keep format in object key so TEXT/HTML/PDF splits don't collide in GCS/UI.
               firm.relativePath =
                   String.format(
-                      "%s/%s/%s/%s/firm_%s/%s.%s",
-                      firm.reportId, yyyy, mm, dd, firm.firmId, sub, outExt);
+                      "%s/%s/%s/%s/%s/firm_%s/%s.%s",
+                      firm.reportId,
+                      format.name().toLowerCase(Locale.ROOT),
+                      yyyy,
+                      mm,
+                      dd,
+                      firm.firmId,
+                      sub,
+                      outExt);
             },
             () ->
                 new StreamingReportSplitter.SplitSink() {
@@ -113,6 +127,7 @@ public final class ReportSplitRunner {
                     SplitResult result =
                         SplitResult.builder()
                             .reportId(firm.reportId)
+                            .sourceFormat(format.name())
                             .businessDate(firm.businessDate)
                             .exchange(firm.exchange)
                             .firmId(firm.firmId)
@@ -135,7 +150,7 @@ public final class ReportSplitRunner {
                   }
                 });
 
-    try (Stream<String> lines = ReportLineExtractor.lines(sourceFile, format)) {
+    try (Stream<String> lines = resolveLines(sourceFile, format)) {
       for (String line : (Iterable<String>) lines::iterator) {
         splitter.processLine(line);
       }
@@ -144,11 +159,48 @@ public final class ReportSplitRunner {
     return results;
   }
 
-  public static CsvMapping resolveCsvMapping(ReportConfigEntity config) throws Exception {
+  private Stream<String> resolveLines(Path sourceFile, ReportFormat format) throws Exception {
+    if ((format == ReportFormat.HTML || format == ReportFormat.PDF)
+        && pythonSidecarClient.isEnabled()) {
+      try {
+        List<String> lines = pythonSidecarClient.extractLines(format, sourceFile);
+        log.info("Using Python sidecar for {} ({} lines)", format, lines.size());
+        return lines.stream();
+      } catch (Exception e) {
+        log.warn(
+            "Python sidecar unavailable for {} ({}), falling back to Java extractor",
+            format,
+            e.getMessage());
+      }
+    }
+    return ReportLineExtractor.lines(sourceFile, format);
+  }
+
+  public CsvMapping resolveCsvMapping(ReportConfigEntity config) throws Exception {
     if (config.getCsvMappingJson() != null && !config.getCsvMappingJson().isBlank()) {
       return MAPPER.readValue(config.getCsvMappingJson(), CsvMapping.class);
     }
-    // defaults
     return new CsvMapping();
+  }
+
+  private static List<SplitResult> annotateFormat(List<SplitResult> splits, String format) {
+    List<SplitResult> out = new ArrayList<>(splits.size());
+    for (SplitResult s : splits) {
+      out.add(
+          SplitResult.builder()
+              .reportId(s.getReportId())
+              .sourceFormat(format)
+              .businessDate(s.getBusinessDate())
+              .exchange(s.getExchange())
+              .firmId(s.getFirmId())
+              .firmName(s.getFirmName())
+              .profile(s.getProfile())
+              .relativePath(s.getRelativePath())
+              .pageCount(s.getPageCount())
+              .recordCount(s.getRecordCount())
+              .lines(s.getLines())
+              .build());
+    }
+    return out;
   }
 }

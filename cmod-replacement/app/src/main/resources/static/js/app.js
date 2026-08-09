@@ -247,6 +247,7 @@ document.getElementById("filter-form").addEventListener("submit", async (e) => {
 
 document.getElementById("clear-filters").addEventListener("click", async () => {
   document.getElementById("filter-report-id").value = "";
+  document.getElementById("filter-format").value = "";
   document.getElementById("filter-firm-id").value = "";
   document.getElementById("filter-exchange").value = "";
   document.getElementById("filter-business-date").value = "";
@@ -256,10 +257,12 @@ document.getElementById("clear-filters").addEventListener("click", async () => {
 async function refreshSplits() {
   const params = new URLSearchParams();
   const reportId = document.getElementById("filter-report-id").value.trim();
+  const format = document.getElementById("filter-format").value.trim();
   const firmId = document.getElementById("filter-firm-id").value.trim();
   const exchange = document.getElementById("filter-exchange").value.trim();
   const businessDate = document.getElementById("filter-business-date").value;
   if (reportId) params.set("reportId", reportId);
+  if (format) params.set("format", format);
   if (firmId) params.set("firmId", firmId);
   if (exchange) params.set("exchange", exchange);
   if (businessDate) params.set("businessDate", businessDate);
@@ -271,14 +274,18 @@ async function refreshSplits() {
   empty.hidden = splits.length > 0;
   splits.forEach((s) => {
     const tr = document.createElement("tr");
+    const gcs = s.gcsPath || "";
+    const gcsShort = gcs.length > 48 ? gcs.slice(0, 45) + "…" : gcs;
     tr.innerHTML = `
       <td>${escapeHtml(s.reportId)}</td>
+      <td><span class="format-badge">${escapeHtml(s.sourceFormat || "")}</span></td>
       <td>${escapeHtml(s.firmId || "")}</td>
       <td>${escapeHtml(s.firmName || "")}</td>
       <td>${escapeHtml(s.exchange || "")}</td>
       <td>${escapeHtml(s.businessDate || "")}</td>
       <td>${s.pageCount ?? ""}</td>
       <td>${s.recordCount ?? ""}</td>
+      <td><code title="${escapeHtml(gcs)}">${escapeHtml(gcsShort)}</code></td>
       <td><a href="/api/splits/${encodeURIComponent(s.id)}/download">Download</a></td>
     `;
     tbody.appendChild(tr);

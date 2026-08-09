@@ -62,7 +62,7 @@ public final class CsvFirmSplitter {
         if (bucket == null) {
           int subId = subIds.merge(firmId, 1, Integer::sum);
           String relative =
-              pathFor(config.getReportId(), businessDate, firmId, subId, "csv");
+              pathFor(config.getReportId(), config.getFormat(), businessDate, firmId, subId, "csv");
           Path out = splitsRoot.resolve(relative);
           Files.createDirectories(out.getParent());
           CSVPrinter printer =
@@ -103,6 +103,7 @@ public final class CsvFirmSplitter {
       results.add(
           SplitResult.builder()
               .reportId(config.getReportId())
+              .sourceFormat(config.getFormat())
               .businessDate(bucket.businessDate)
               .exchange(bucket.exchange == null ? "" : bucket.exchange)
               .firmId(bucket.firmId)
@@ -118,10 +119,18 @@ public final class CsvFirmSplitter {
   }
 
   private static String pathFor(
-      String reportId, LocalDate businessDate, String firmId, int subId, String ext) {
+      String reportId,
+      String format,
+      LocalDate businessDate,
+      String firmId,
+      int subId,
+      String ext) {
+    String fmt =
+        format == null || format.isBlank() ? "csv" : format.toLowerCase(java.util.Locale.ROOT);
     return String.format(
-        "%s/%d/%02d/%02d/firm_%s/%04d.%s",
+        "%s/%s/%d/%02d/%02d/firm_%s/%04d.%s",
         reportId,
+        fmt,
         businessDate.getYear(),
         businessDate.getMonthValue(),
         businessDate.getDayOfMonth(),

@@ -8,6 +8,7 @@ import java.util.List;
 public class SplitResult {
 
   private final String reportId;
+  private final String sourceFormat;
   private final LocalDate businessDate;
   private final String exchange;
   private final String firmId;
@@ -20,6 +21,7 @@ public class SplitResult {
 
   public SplitResult(
       String reportId,
+      String sourceFormat,
       LocalDate businessDate,
       String exchange,
       String firmId,
@@ -30,6 +32,7 @@ public class SplitResult {
       int recordCount,
       List<String> lines) {
     this.reportId = reportId;
+    this.sourceFormat = sourceFormat;
     this.businessDate = businessDate;
     this.exchange = exchange;
     this.firmId = firmId;
@@ -43,6 +46,10 @@ public class SplitResult {
 
   public String getReportId() {
     return reportId;
+  }
+
+  public String getSourceFormat() {
+    return sourceFormat;
   }
 
   public LocalDate getBusinessDate() {
@@ -87,6 +94,7 @@ public class SplitResult {
 
   public static final class Builder {
     private String reportId;
+    private String sourceFormat;
     private LocalDate businessDate;
     private String exchange;
     private String firmId;
@@ -99,6 +107,11 @@ public class SplitResult {
 
     public Builder reportId(String reportId) {
       this.reportId = reportId;
+      return this;
+    }
+
+    public Builder sourceFormat(String sourceFormat) {
+      this.sourceFormat = sourceFormat;
       return this;
     }
 
@@ -150,6 +163,7 @@ public class SplitResult {
     public SplitResult build() {
       return new SplitResult(
           reportId,
+          sourceFormat,
           businessDate,
           exchange,
           firmId,

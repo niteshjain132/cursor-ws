@@ -1,8 +1,10 @@
 # CMOD Replacement
 
-Custom streaming replacement for IBM CMOD on a local Spring Boot demo.
+Custom streaming replacement for IBM CMOD.
 
-Onboard report definitions as JSON (**one format per config**), upload clearing reports (**TEXT / HTML / PDF / CSV**), stream-split by firm, index metadata in **H2 (in-memory)**, and browse/download splits in the Navigator UI.
+**Stack:** Spring Boot **Java 21 + Project Loom**, H2 metadata DB, GCS object storage (`gs://` URIs; local emulator by default), optional **Python sidecar** for HTML/PDF text extraction.
+
+Onboard report definitions as JSON (**one `(reportId, format)` pair per config**), upload clearing reports (**TEXT / HTML / PDF / CSV**), stream-split by firm, store **split metadata in the database**, store **split objects in GCS**, and browse/download from the Navigator UI.
 
 ---
 
@@ -28,55 +30,59 @@ Onboard report definitions as JSON (**one format per config**), upload clearing 
 ```mermaid
 flowchart TB
   subgraph Client["Browser — Navigator UI"]
-    UI["Static UI<br/>Onboard · Upload · Processed files<br/>Light / Dark theme"]
+    UI["Onboard · Upload · Processed files<br/>Format column + filters<br/>Light / Dark"]
   end
 
-  subgraph SpringBoot["Spring Boot app — :8080"]
-    API["REST Controllers<br/>/api/configs · /api/ingest · /api/splits"]
+  subgraph Spring["Spring Boot Java 21 + Project Loom :8080"]
+    API["REST<br/>/api/configs · /api/ingest · /api/splits"]
+    VT["Virtual threads<br/>ingest + sidecar I/O"]
     CFG["ReportConfigService"]
     ING["ReportIngestService"]
     SPL["SplitFileService"]
     PARSE["ReportSplitRunner"]
-    FMT["Format layer<br/>TEXT · HTML · PDF · CSV"]
-    SM["StreamingReportSplitter<br/>state machine"]
+    SM["StreamingReportSplitter"]
     CSVS["CsvFirmSplitter"]
+    SIDECLI["PythonSidecarClient"]
+    GCSABS["ObjectStorage<br/>gs:// URIs"]
   end
 
-  subgraph Storage["Local storage"]
-    H2[("H2 in-memory<br/>report_configs<br/>ingest_jobs<br/>split_files")]
-    UP["data/uploads/"]
-    OUT["data/splits/<br/>{reportId}/{yyyy}/{mm}/{dd}/firm_{id}/"]
+  subgraph Sidecar["Python sidecar :8091"]
+    PY["FastAPI /extract<br/>BeautifulSoup + pypdf"]
   end
 
-  UI -->|HTTP| API
-  API --> CFG
-  API --> ING
-  API --> SPL
-  CFG --> H2
+  subgraph Data["Persistence"]
+    H2[("H2 DB<br/>configs · jobs · split_files metadata<br/>includes sourceFormat + gcsPath")]
+    GCS["GCS bucket<br/>local emulator: data/gcs/...<br/>or real GCP"]
+  end
+
+  UI --> API
+  API --> CFG & ING & SPL
+  ING --> VT
+  VT --> PARSE
+  PARSE -->|TEXT| SM
+  PARSE -->|CSV| CSVS
+  PARSE -->|HTML/PDF| SIDECLI
+  SIDECLI -->|HTTP| PY
+  SIDECLI -.->|fallback| SM
+  PARSE --> GCSABS
+  GCSABS --> GCS
   ING --> H2
-  ING --> UP
-  ING --> PARSE
-  PARSE --> FMT
-  FMT -->|TEXT / HTML / PDF lines| SM
-  FMT -->|CSV rows| CSVS
-  SM --> OUT
-  CSVS --> OUT
-  SPL --> H2
-  SPL --> OUT
+  CFG --> H2
+  SPL -->|search metadata| H2
+  SPL -->|download via gcsPath| GCSABS
 ```
 
 ### Component responsibilities
 
 | Layer | Responsibility |
 |-------|----------------|
-| **Navigator UI** | Onboard JSON configs, upload reports, filter/download splits |
-| **Config API** | Persist `(reportId, format)` definitions + regex / CSV mappings |
-| **Ingest API** | Accept upload, validate format match, run splitter, index metadata |
-| **Splits API** | Search metadata; stream file download/preview |
-| **Format layer** | Detect extension/content-type; extract lines (Jsoup / PDFBox) or CSV rows |
-| **State machine** | Firm-boundary streaming split for TEXT/HTML/PDF |
-| **H2** | In-memory metadata repository (lost on restart) |
-| **Filesystem** | Uploaded originals + firm-scoped split outputs |
+| **Navigator UI** | Onboard, upload, search processed files (**shows Format**), download |
+| **Spring + Loom** | Virtual threads for blocking ingest / sidecar / GCS I/O |
+| **Python sidecar** | HTML/PDF → text lines (optional; Java fallback if down) |
+| **H2** | Configs, jobs, **split file metadata** (`sourceFormat`, `gcsPath`, firm fields…) |
+| **GCS** | Binary/text split objects addressed by `gs://bucket/object` |
+
+Search returns **DB metadata only**. Download loads metadata, reads `gcsPath`, then streams the object from storage.
 
 ---
 
@@ -113,32 +119,27 @@ sequenceDiagram
   actor User
   participant UI as Navigator UI
   participant API as ReportIngestController
-  participant Ingest as ReportIngestService
-  participant DB as H2
-  participant FS as Local disk
-  participant Runner as ReportSplitRunner
-  participant Parser as Splitter<br/>(state machine or CSV)
+  participant Ingest as ReportIngestService<br/>(virtual thread)
+  participant Side as Python sidecar
+  participant DB as H2 metadata
+  participant GCS as ObjectStorage gs://
 
-  User->>UI: Select reportId + format<br/>Choose file (.txt/.html/.pdf/.csv)
-  UI->>API: POST /api/ingest?reportId=&format=<br/>multipart file
-  API->>Ingest: ingest(reportId, format, file)
-  Ingest->>DB: load config (reportId, format)
-  Ingest->>Ingest: Detect file format<br/>reject if ≠ config.format
-  Ingest->>FS: write data/uploads/...
-  Ingest->>DB: create IngestJob RUNNING
-  Ingest->>Runner: splitToDirectory(config, file)
-  alt TEXT / HTML / PDF
-    Runner->>Parser: extract lines → StreamingReportSplitter
-  else CSV
-    Runner->>Parser: CsvFirmSplitter by firm columns
+  User->>UI: Select reportId + format + file
+  UI->>API: POST /api/ingest?reportId=&format=
+  API->>Ingest: ingest(...)
+  Ingest->>Ingest: Detect format; must match config
+  alt HTML or PDF and sidecar enabled
+    Ingest->>Side: POST /extract
+    Side-->>Ingest: text lines
+  else TEXT / CSV / sidecar off
+    Ingest->>Ingest: Java line extract or CSV split
   end
-  Parser->>FS: write firm splits under data/splits/...
-  Parser-->>Runner: List of SplitResult
-  Runner-->>Ingest: splits
-  Ingest->>DB: save SplitFileEntity rows + job COMPLETED
-  Ingest-->>API: IngestJobResponse
-  API-->>UI: job + split metadata
-  UI-->>User: Links to download each firm split
+  Ingest->>Ingest: State machine / CSV firm split
+  loop each firm split
+    Ingest->>GCS: upload object → gs://bucket/...
+    Ingest->>DB: save SplitFileEntity<br/>(sourceFormat, gcsPath, firm…)
+  end
+  Ingest-->>UI: job + split metadata
 ```
 
 ### 3. Search and download processed files
@@ -150,22 +151,20 @@ sequenceDiagram
   participant API as SplitFileController
   participant Svc as SplitFileService
   participant DB as H2
-  participant FS as data/splits
+  participant GCS as ObjectStorage
 
-  User->>UI: Apply filters<br/>(reportId, firmId, exchange, date)
-  UI->>API: GET /api/splits?...
+  User->>UI: Filter by report / format / firm / date
+  UI->>API: GET /api/splits?format=HTML&...
   API->>Svc: search(...)
-  Svc->>DB: query split_files
-  DB-->>Svc: rows
-  Svc-->>UI: SplitFileResponse[]
-  UI-->>User: Results table
+  Svc->>DB: query split_files metadata
+  DB-->>UI: rows including sourceFormat + gcsPath
 
   User->>UI: Click Download
   UI->>API: GET /api/splits/{id}/download
   API->>Svc: loadContent(id)
-  Svc->>DB: resolve storagePath
-  Svc->>FS: read file
-  FS-->>UI: file stream (attachment)
+  Svc->>DB: load metadata → gcsPath
+  Svc->>GCS: open(gcsPath)
+  GCS-->>UI: file stream + X-GCS-URI header
 ```
 
 ### 4. Streaming state machine (TEXT / HTML / PDF)
@@ -212,17 +211,17 @@ Sample configs:
 
 ## Parser pipeline by format
 
-| Format | Detection | Processing |
-|--------|-----------|------------|
-| **TEXT** (`.txt`) | Extension / `text/plain` | Line stream → state machine |
-| **HTML** (`.html`) | Extension / `text/html` | Jsoup extract → state machine |
-| **PDF** (`.pdf`) | Extension / `application/pdf` | PDFBox text extract → state machine |
-| **CSV** (`.csv`) | Extension / `text/csv` | Column-based firm split |
+| Format | Processing |
+|--------|------------|
+| **TEXT** | Java line stream → state machine |
+| **HTML** | Python sidecar (BeautifulSoup) preferred → state machine; Java Jsoup fallback |
+| **PDF** | Python sidecar (pypdf) preferred → state machine; Java PDFBox fallback |
+| **CSV** | Apache Commons CSV firm-column split |
 
-Split output path pattern:
+Object key pattern (includes format so TEXT/HTML/PDF rows do not collide):
 
 ```text
-data/splits/{reportId}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.{txt|csv}
+gs://{bucket}/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.{txt|csv}
 ```
 
 ---
@@ -231,59 +230,53 @@ data/splits/{reportId}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.{txt|csv}
 
 | Tool | Version |
 |------|---------|
-| JDK | **21+** |
-| Maven | **3.8+** (or use a local `mvn`) |
+| JDK | **21+** (Project Loom / virtual threads) |
+| Maven | **3.8+** |
+| Python | **3.11+** (optional, for HTML/PDF sidecar) |
 | Browser | Modern Chromium / Firefox / Safari |
-
-Optional: Git, to clone this repo.
-
-Check:
 
 ```bash
 java -version
 mvn -v
+python3 --version   # optional
 ```
 
 ---
 
 ## Build
 
-From the module root:
-
 ```bash
 cd cmod-replacement/app
 mvn clean package
-```
-
-This compiles sources, runs unit tests, and produces:
-
-```text
-app/target/cmod-replacement-0.1.0-SNAPSHOT.jar
-```
-
-Skip tests (not recommended):
-
-```bash
-mvn clean package -DskipTests
 ```
 
 ---
 
 ## Start the application
 
-### Option A — Maven (recommended for demo)
+### 1) Spring Boot (required)
 
 ```bash
 cd cmod-replacement/app
 mvn spring-boot:run
 ```
 
-### Option B — runnable JAR
+### 2) Python sidecar (optional, for HTML/PDF)
 
 ```bash
-cd cmod-replacement/app
-mvn clean package
-java -jar target/cmod-replacement-0.1.0-SNAPSHOT.jar
+cd cmod-replacement/sidecar
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8091
+```
+
+Enable in Spring (`application.yml`):
+
+```yaml
+cmod:
+  sidecar:
+    enabled: true
+    base-url: http://localhost:8091
 ```
 
 ### URLs
@@ -291,34 +284,22 @@ java -jar target/cmod-replacement-0.1.0-SNAPSHOT.jar
 | Surface | URL |
 |---------|-----|
 | **Navigator UI** | http://localhost:8080/ |
-| **API example** | http://localhost:8080/api/configs |
+| **API** | http://localhost:8080/api/configs |
 | **H2 console** | http://localhost:8080/h2-console |
+| **Sidecar health** | http://localhost:8091/health |
 
-H2 login:
+H2: JDBC `jdbc:h2:mem:cmod`, user `sa`, blank password.
 
-| Field | Value |
-|-------|--------|
-| JDBC URL | `jdbc:h2:mem:cmod` |
-| User | `sa` |
-| Password | *(blank)* |
-
-On startup the app seeds four demo configs: `POS591/TEXT`, `POS591/HTML`, `POS591/PDF`, `POS591/CSV`.
-
-Stop with `Ctrl+C`. H2 data is **in-memory** and cleared on restart; files under `app/data/` remain on disk.
+GCS demo objects land under `app/data/gcs/cmod-demo-bucket/...` while metadata stores `gs://cmod-demo-bucket/...`.
 
 ---
 
 ## Verify with the UI
 
 1. Open http://localhost:8080/
-2. **Onboard** — confirm seeded configs, or load a sample JSON and **Save configuration**
-3. **Upload** — select e.g. `POS591 · TEXT`, upload [`samples/pos591_multi_firm.txt`](samples/pos591_multi_firm.txt)
-4. Expect firms **445** and **912**
-5. **Processed files** — filter by Firm ID `445` and **Download**
-
-Other samples: `pos591_multi_firm.html`, `pos591_multi_firm.csv` (use matching format in the dropdown).
-
-Theme toggle (light/dark) is in the header; preference is stored in `localStorage`.
+2. **Onboard** — seeded `POS591` × TEXT/HTML/PDF/CSV
+3. **Upload** — e.g. `POS591 · TEXT` + `samples/pos591_multi_firm.txt`
+4. **Processed files** — table shows **Format** (TEXT/HTML/PDF/CSV), **GCS URI**, filters by format; Download streams via stored `gs://` path
 
 ---
 
@@ -332,10 +313,10 @@ Theme toggle (light/dark) is in the header; preference is stored in `localStorag
 | `DELETE` | `/api/configs/{reportId}/{format}` | Delete one config |
 | `POST` | `/api/ingest?reportId=&format=` | Upload + split (format must match file) |
 | `GET` | `/api/ingest/{jobId}` | Ingest job status |
-| `GET` | `/api/splits` | Search splits (`reportId`, `firmId`, `exchange`, `businessDate`) |
+| `GET` | `/api/splits` | Search metadata (`reportId`, `format`/`sourceFormat`, `firmId`, `exchange`, `businessDate`) |
 | `GET` | `/api/splits/{id}` | Split metadata |
-| `GET` | `/api/splits/{id}/download` | Download split file |
-| `GET` | `/api/splits/{id}/preview` | Inline preview |
+| `GET` | `/api/splits/{id}/gcs-uri` | Return stored `gs://` URI |
+| `GET` | `/api/splits/{id}/download` | Resolve `gcsPath` → stream object |
 
 Example ingest (TEXT):
 
@@ -358,25 +339,11 @@ curl -X POST "http://localhost:8080/api/ingest?reportId=POS591&format=PDF" \
 
 ```text
 cmod-replacement/
-├── README.md                 ← this file
-├── app/                      ← runnable Spring Boot module
-│   ├── pom.xml
-│   ├── README.md
-│   ├── data/                 ← runtime uploads + splits (gitignored)
-│   └── src/main/
-│       ├── java/com/nitesh/cmod/
-│       │   ├── api/          ← REST controllers
-│       │   ├── config/       ← storage, seeder, web
-│       │   ├── domain/       ← JPA entities
-│       │   ├── dto/
-│       │   ├── parser/       ← state machine, CSV splitter, formats
-│       │   ├── repository/
-│       │   └── service/
-│       └── resources/
-│           ├── application.yml
-│           └── static/       ← Navigator UI
-├── samples/                  ← configs + multi-firm fixtures
-└── docs/                     ← long-form plan / contracts
+├── README.md
+├── app/                      ← Spring Boot Java 21 + Loom
+├── sidecar/                  ← Python FastAPI HTML/PDF extractor
+├── samples/
+└── docs/
 ```
 
 ---

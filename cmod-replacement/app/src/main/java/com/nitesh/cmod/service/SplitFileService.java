@@ -1,14 +1,13 @@
 package com.nitesh.cmod.service;
 
-import com.nitesh.cmod.config.StorageProperties;
 import com.nitesh.cmod.domain.SplitFileEntity;
 import com.nitesh.cmod.dto.ApiDtos.SplitFileResponse;
 import com.nitesh.cmod.repository.SplitFileRepository;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import com.nitesh.cmod.storage.ObjectStorage;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.List;
-import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,17 +19,27 @@ import org.springframework.web.server.ResponseStatusException;
 public class SplitFileService {
 
   private final SplitFileRepository repository;
-  private final StorageProperties storageProperties;
+  private final ObjectStorage objectStorage;
 
-  public SplitFileService(SplitFileRepository repository, StorageProperties storageProperties) {
+  public SplitFileService(SplitFileRepository repository, ObjectStorage objectStorage) {
     this.repository = repository;
-    this.storageProperties = storageProperties;
+    this.objectStorage = objectStorage;
   }
 
   @Transactional(readOnly = true)
   public List<SplitFileResponse> search(
-      String reportId, String firmId, String exchange, LocalDate businessDate) {
-    return repository.search(emptyToNull(reportId), emptyToNull(firmId), emptyToNull(exchange), businessDate)
+      String reportId,
+      String firmId,
+      String exchange,
+      String sourceFormat,
+      LocalDate businessDate) {
+    return repository
+        .search(
+            emptyToNull(reportId),
+            emptyToNull(firmId),
+            emptyToNull(exchange),
+            emptyToNull(sourceFormat),
+            businessDate)
         .stream()
         .map(this::toResponse)
         .toList();
@@ -41,14 +50,33 @@ public class SplitFileService {
     return toResponse(require(id));
   }
 
+  /**
+   * Search returns DB metadata only. Download resolves the stored {@code gcsPath} via object
+   * storage.
+   */
   @Transactional(readOnly = true)
   public Resource loadContent(String id) {
     SplitFileEntity entity = require(id);
-    Path path = storageProperties.splitsPath().resolve(entity.getStoragePath());
-    if (!Files.exists(path)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Split file missing on disk: " + id);
+    try {
+      if (!objectStorage.exists(entity.getGcsPath())) {
+        throw new ResponseStatusException(
+            HttpStatus.NOT_FOUND, "GCS object missing for " + entity.getGcsPath());
+      }
+      InputStream in = objectStorage.open(entity.getGcsPath());
+      return new InputStreamResource(in) {
+        @Override
+        public String getFilename() {
+          return downloadFileName(id);
+        }
+      };
+    } catch (ResponseStatusException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR,
+          "Failed to open GCS object " + entity.getGcsPath() + ": " + e.getMessage(),
+          e);
     }
-    return new FileSystemResource(path);
   }
 
   @Transactional(readOnly = true)
@@ -60,7 +88,11 @@ public class SplitFileService {
     if (dot >= 0) {
       ext = storage.substring(dot + 1);
     }
+    String format =
+        entity.getSourceFormat() == null ? "UNK" : entity.getSourceFormat().toLowerCase();
     return entity.getReportId()
+        + "_"
+        + format
         + "_firm_"
         + entity.getFirmId()
         + "_"
@@ -85,6 +117,11 @@ public class SplitFileService {
     return MediaType.TEXT_PLAIN;
   }
 
+  @Transactional(readOnly = true)
+  public String gcsUriFor(String id) {
+    return require(id).getGcsPath();
+  }
+
   private SplitFileEntity require(String id) {
     return repository
         .findById(id)
@@ -100,6 +137,7 @@ public class SplitFileService {
     return new SplitFileResponse(
         e.getId(),
         e.getReportId(),
+        e.getSourceFormat(),
         e.getBusinessDate(),
         e.getExchange(),
         e.getFirmId(),

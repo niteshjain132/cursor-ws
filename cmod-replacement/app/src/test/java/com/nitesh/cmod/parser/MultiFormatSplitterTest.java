@@ -26,9 +26,11 @@ class MultiFormatSplitterTest {
     Path html = findSample("pos591_multi_firm.html");
     ReportConfigEntity config = pos591Config("HTML");
     List<SplitResult> splits =
-        ReportSplitRunner.splitToDirectory(
-            config, html, tempDir.resolve("splits-html"), html.getFileName().toString(), "text/html");
+        TestSplitters.runner()
+            .splitToDirectory(
+                config, html, tempDir.resolve("splits-html"), html.getFileName().toString(), "text/html");
     assertEquals(2, splits.size());
+    assertEquals("HTML", splits.get(0).getSourceFormat());
     assertEquals("445", splits.get(0).getFirmId());
     assertEquals("912", splits.get(1).getFirmId());
   }
@@ -40,9 +42,11 @@ class MultiFormatSplitterTest {
     config.setCsvMappingJson(
         "{\"hasHeader\":true,\"delimiter\":\",\",\"firmIdColumn\":\"firm_id\",\"firmNameColumn\":\"firm_name\",\"exchangeColumn\":\"exchange\",\"businessDateColumn\":\"business_date\",\"profileColumn\":\"profile\"}");
     List<SplitResult> splits =
-        ReportSplitRunner.splitToDirectory(
-            config, csv, tempDir.resolve("splits-csv"), csv.getFileName().toString(), "text/csv");
+        TestSplitters.runner()
+            .splitToDirectory(
+                config, csv, tempDir.resolve("splits-csv"), csv.getFileName().toString(), "text/csv");
     assertEquals(2, splits.size());
+    assertEquals("CSV", splits.get(0).getSourceFormat());
     assertEquals("445", splits.get(0).getFirmId());
     assertEquals(3, splits.get(0).getRecordCount());
     assertEquals("912", splits.get(1).getFirmId());
@@ -56,9 +60,11 @@ class MultiFormatSplitterTest {
     writePdfFromText(pdf, Files.readString(findSample("pos591_multi_firm.txt")));
     ReportConfigEntity config = pos591Config("PDF");
     List<SplitResult> splits =
-        ReportSplitRunner.splitToDirectory(
-            config, pdf, tempDir.resolve("splits-pdf"), "pos591.pdf", "application/pdf");
+        TestSplitters.runner()
+            .splitToDirectory(
+                config, pdf, tempDir.resolve("splits-pdf"), "pos591.pdf", "application/pdf");
     assertEquals(2, splits.size());
+    assertEquals("PDF", splits.get(0).getSourceFormat());
     assertEquals("445", splits.get(0).getFirmId());
     assertEquals("912", splits.get(1).getFirmId());
   }
@@ -71,12 +77,13 @@ class MultiFormatSplitterTest {
         org.junit.jupiter.api.Assertions.assertThrows(
             Exception.class,
             () ->
-                ReportSplitRunner.splitToDirectory(
-                    config,
-                    txt,
-                    tempDir.resolve("splits-mismatch"),
-                    "pos591.txt",
-                    "text/plain"));
+                TestSplitters.runner()
+                    .splitToDirectory(
+                        config,
+                        txt,
+                        tempDir.resolve("splits-mismatch"),
+                        "pos591.txt",
+                        "text/plain"));
     assertTrue(ex.getMessage().toLowerCase().contains("format") || ex.getCause() != null);
   }
 

@@ -21,10 +21,15 @@ public class ReportConfigService {
 
   private final ReportConfigRepository repository;
   private final ObjectMapper objectMapper;
+  private final ReportSplitRunner reportSplitRunner;
 
-  public ReportConfigService(ReportConfigRepository repository, ObjectMapper objectMapper) {
+  public ReportConfigService(
+      ReportConfigRepository repository,
+      ObjectMapper objectMapper,
+      ReportSplitRunner reportSplitRunner) {
     this.repository = repository;
     this.objectMapper = objectMapper;
+    this.reportSplitRunner = reportSplitRunner;
   }
 
   @Transactional(readOnly = true)
@@ -96,7 +101,7 @@ public class ReportConfigService {
     }
 
     if (format != ReportFormat.CSV) {
-      ReportSplitRunner.compile(entity);
+      reportSplitRunner.compile(entity);
     }
     return toResponse(repository.save(entity));
   }

@@ -12,6 +12,7 @@ import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.repository.IngestJobRepository;
 import com.nitesh.cmod.repository.SplitFileRepository;
+import com.nitesh.cmod.storage.ObjectStorage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,16 +34,25 @@ public class ReportIngestService {
   private final SplitFileRepository splitFileRepository;
   private final IngestJobRepository ingestJobRepository;
   private final StorageProperties storageProperties;
+  private final ReportSplitRunner reportSplitRunner;
+  private final ObjectStorage objectStorage;
+  private final ExecutorService virtualThreadExecutor;
 
   public ReportIngestService(
       ReportConfigService reportConfigService,
       SplitFileRepository splitFileRepository,
       IngestJobRepository ingestJobRepository,
-      StorageProperties storageProperties) {
+      StorageProperties storageProperties,
+      ReportSplitRunner reportSplitRunner,
+      ObjectStorage objectStorage,
+      ExecutorService virtualThreadExecutor) {
     this.reportConfigService = reportConfigService;
     this.splitFileRepository = splitFileRepository;
     this.ingestJobRepository = ingestJobRepository;
     this.storageProperties = storageProperties;
+    this.reportSplitRunner = reportSplitRunner;
+    this.objectStorage = objectStorage;
+    this.virtualThreadExecutor = virtualThreadExecutor;
   }
 
   @Transactional
@@ -83,25 +94,36 @@ public class ReportIngestService {
 
     try {
       Files.copy(file.getInputStream(), uploadPath, StandardCopyOption.REPLACE_EXISTING);
+
+      // Blocking split (+ optional Python sidecar) on a virtual thread (Project Loom).
       List<SplitResult> splits =
-          ReportSplitRunner.splitToDirectory(
-              config,
-              uploadPath,
-              storageProperties.splitsPath(),
-              originalName,
-              file.getContentType());
+          virtualThreadExecutor
+              .submit(
+                  () ->
+                      reportSplitRunner.splitToDirectory(
+                          config,
+                          uploadPath,
+                          storageProperties.splitsPath(),
+                          originalName,
+                          file.getContentType()))
+              .get();
 
       for (SplitResult split : splits) {
+        Path localSplit = storageProperties.splitsPath().resolve(split.getRelativePath());
+        String gcsUri = objectStorage.upload(split.getRelativePath(), localSplit);
+
         SplitFileEntity entity = new SplitFileEntity();
         entity.setId(UUID.randomUUID().toString());
         entity.setReportId(split.getReportId());
+        entity.setSourceFormat(
+            split.getSourceFormat() == null ? expected.name() : split.getSourceFormat());
         entity.setBusinessDate(split.getBusinessDate());
         entity.setExchange(split.getExchange());
         entity.setFirmId(split.getFirmId());
         entity.setFirmName(split.getFirmName());
         entity.setProfile(split.getProfile());
         entity.setStoragePath(split.getRelativePath());
-        entity.setGcsPath("gs://local-demo/" + split.getRelativePath());
+        entity.setGcsPath(gcsUri);
         entity.setPageCount(split.getPageCount());
         entity.setRecordCount(split.getRecordCount());
         entity.setSourceFileName(originalName);
@@ -120,7 +142,7 @@ public class ReportIngestService {
               + expected.name()
               + "; split into "
               + splits.size()
-              + " firm report(s)");
+              + " firm report(s); metadata in DB; objects at gs://");
       job.setFinishedAt(Instant.now());
       ingestJobRepository.save(job);
       return toJobResponse(job, splitResponses);
@@ -164,6 +186,7 @@ public class ReportIngestService {
     return new SplitFileResponse(
         e.getId(),
         e.getReportId(),
+        e.getSourceFormat(),
         e.getBusinessDate(),
         e.getExchange(),
         e.getFirmId(),

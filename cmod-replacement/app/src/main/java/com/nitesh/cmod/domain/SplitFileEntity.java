@@ -16,7 +16,8 @@ import java.time.LocalDate;
       @Index(name = "idx_split_report", columnList = "reportId"),
       @Index(name = "idx_split_firm", columnList = "firmId"),
       @Index(name = "idx_split_exchange", columnList = "exchange"),
-      @Index(name = "idx_split_bizdate", columnList = "businessDate")
+      @Index(name = "idx_split_bizdate", columnList = "businessDate"),
+      @Index(name = "idx_split_format", columnList = "sourceFormat")
     })
 public class SplitFileEntity {
 
@@ -40,9 +41,13 @@ public class SplitFileEntity {
   @Column(nullable = false, length = 1024)
   private String storagePath;
 
-  /** Demo URI: file:// or gs:// style path string for UI. */
+  /** Demo URI: gs://bucket/object — used for download resolution. */
   @Column(nullable = false, length = 1024)
   private String gcsPath;
+
+  /** Source report format that produced this split: TEXT, HTML, PDF, CSV */
+  @Column(nullable = false, length = 16)
+  private String sourceFormat;
 
   private int pageCount;
 
@@ -131,6 +136,14 @@ public class SplitFileEntity {
 
   public void setGcsPath(String gcsPath) {
     this.gcsPath = gcsPath;
+  }
+
+  public String getSourceFormat() {
+    return sourceFormat;
+  }
+
+  public void setSourceFormat(String sourceFormat) {
+    this.sourceFormat = sourceFormat;
   }
 
   public int getPageCount() {

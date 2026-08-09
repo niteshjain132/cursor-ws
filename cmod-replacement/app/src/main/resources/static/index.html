@@ -159,13 +159,26 @@
         <section id="panel-splits" class="panel" role="tabpanel" hidden>
           <header class="panel-head">
             <h1>Processed files</h1>
-            <p class="lede">Search split firm reports and download results.</p>
+            <p class="lede">
+              Search split metadata in the database. Download resolves the stored
+              <code>gs://</code> URI from object storage.
+            </p>
           </header>
 
           <form id="filter-form" class="filters panel-body">
             <label>
               Report ID
               <input id="filter-report-id" type="text" placeholder="POS591" />
+            </label>
+            <label>
+              Format
+              <select id="filter-format">
+                <option value="">All</option>
+                <option value="TEXT">TEXT</option>
+                <option value="HTML">HTML</option>
+                <option value="PDF">PDF</option>
+                <option value="CSV">CSV</option>
+              </select>
             </label>
             <label>
               Firm ID
@@ -190,12 +203,14 @@
               <thead>
                 <tr>
                   <th>Report ID</th>
+                  <th>Format</th>
                   <th>Firm ID</th>
                   <th>Firm Name</th>
                   <th>Exchange</th>
                   <th>Business Date</th>
                   <th>Pages</th>
                   <th>Records</th>
+                  <th>GCS URI</th>
                   <th></th>
                 </tr>
               </thead>
@@ -209,7 +224,7 @@
       </main>
 
       <footer class="app-footer">
-        <span>Splits stored under <code>data/splits</code></span>
+        <span>Metadata in H2 · objects under <code>gs://</code> (local emulator)</span>
         <a href="/h2-console" target="_blank" rel="noopener">H2 console</a>
       </footer>
     </div>
