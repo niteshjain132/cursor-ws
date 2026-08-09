@@ -212,18 +212,23 @@ CSV does **not** use line-oriented regex patterns. A CSV config only needs:
 | `format` | yes | Must be `CSV` |
 | `name` | no | Display name |
 | `splitColumnName` | yes | Column whose distinct values drive the split (`split_column_name` alias accepted) |
-| `outputSplitFilenamePattern` | no | Relative object-key pattern (`output_split_filename_pattern` alias accepted) |
+| `outputSplitFilenamePattern` | no | Filename pattern, e.g. `pos591.[firm_id].yyyyMMdd.csv` (`output_split_filename_pattern` alias accepted) |
 | `enabled` | no | Default `true` |
 
 Default filename pattern:
 
 ```text
-{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv
+{reportId}.[firm_id].yyyyMMdd.csv
 ```
 
-Supported tokens: `{reportId}`, `{format}`, `{splitValue}` (alias `{firmId}`), `{splitColumn}`, `{yyyy}`, `{MM}`, `{dd}`, `{seq}`.
+Example → `pos591.445.20260605.csv`
 
-Example:
+Placeholders:
+- `[firm_id]` (or `[{splitColumnName}]`) — split column value
+- `yyyyMMdd` — compact date (`yyyy-MM-dd` also supported)
+- `{reportId}` — report id, lowercased
+
+Example config:
 
 ```json
 {
@@ -231,7 +236,7 @@ Example:
   "format": "CSV",
   "name": "POS591 — CSV",
   "splitColumnName": "firm_id",
-  "outputSplitFilenamePattern": "{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv",
+  "outputSplitFilenamePattern": "pos591.[firm_id].yyyyMMdd.csv",
   "enabled": true
 }
 ```
@@ -262,7 +267,7 @@ Object key pattern for line-oriented formats (includes format so TEXT/HTML/PDF r
 gs://{bucket}/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.txt
 ```
 
-CSV keys follow `outputSplitFilenamePattern` (default `{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv`).
+CSV keys follow `outputSplitFilenamePattern` (default `{reportId}.[firm_id].yyyyMMdd.csv` → e.g. `pos591.445.20260605.csv`).
 
 ---
 

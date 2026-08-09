@@ -47,8 +47,7 @@ public class ReportConfigEntity {
   private String splitColumnName;
 
   /**
-   * CSV: relative object-key pattern. Tokens: {reportId} {format} {splitValue} {firmId}
-   * {splitColumn} {yyyy} {MM} {dd} {seq}
+   * CSV: output filename pattern, e.g. {@code pos591.[firm_id].yyyyMMdd.csv}.
    */
   @Column(length = 1024)
   private String outputSplitFilenamePattern;

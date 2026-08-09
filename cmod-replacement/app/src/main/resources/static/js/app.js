@@ -18,8 +18,7 @@ function sampleConfigFor(format) {
       description:
         "CME POS591 clearing report onboarded for CSV only. Split by firm_id column.",
       splitColumnName: "firm_id",
-      outputSplitFilenamePattern:
-        "{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv",
+      outputSplitFilenamePattern: "pos591.[firm_id].yyyyMMdd.csv",
       enabled: true,
     };
   }

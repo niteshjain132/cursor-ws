@@ -37,8 +37,9 @@ public class ReportConfigRequest {
   private String splitColumnName;
 
   /**
-   * Optional for CSV. Tokens: {reportId} {format} {splitValue} {firmId} {splitColumn} {yyyy} {MM}
-   * {dd} {seq}
+   * Optional for CSV. Example: {@code pos591.[firm_id].yyyyMMdd.csv} → {@code
+   * pos591.445.20260605.csv}. Placeholders: {@code [firm_id]}, {@code yyyyMMdd}, {@code
+   * {reportId}}.
    */
   @JsonAlias("output_split_filename_pattern")
   private String outputSplitFilenamePattern;

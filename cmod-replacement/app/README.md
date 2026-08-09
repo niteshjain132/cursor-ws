@@ -46,7 +46,7 @@ Each onboarded config binds to **exactly one** format:
 
 - Metadata: **H2 in-memory**
 - Split files (TEXT/HTML/PDF): `data/splits/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{id}/{subId}.txt`
-- Split files (CSV): pattern from `outputSplitFilenamePattern` (default `{reportId}/{format}/{yyyy}/{MM}/{dd}/{splitValue}/{seq}.csv`)
+- Split files (CSV): pattern from `outputSplitFilenamePattern` (default `{reportId}.[firm_id].yyyyMMdd.csv` → e.g. `pos591.445.20260605.csv`)
 - Uploads: `data/uploads/`
 
 ## Tests
