@@ -1,6 +1,7 @@
 package com.nitesh.cmod.config;
 
 import com.nitesh.cmod.dto.ReportConfigRequest;
+import com.nitesh.cmod.parser.ReadyFilenameParser;
 import com.nitesh.cmod.parser.SplitFilenamePattern;
 import com.nitesh.cmod.service.ReportConfigService;
 import java.util.List;
@@ -22,10 +23,15 @@ public class DefaultConfigSeeder implements ApplicationRunner {
     if (!reportConfigService.list().isEmpty()) {
       return;
     }
-    // One onboarded config per format — same reportId allowed only with different format keys.
-    for (String format : List.of("TEXT", "HTML", "PDF", "CSV")) {
+    // Classic multi-format demo (explicit format on upload)
+    for (String format : List.of("TEXT", "HTML", "PDF")) {
       reportConfigService.upsert(basePos591(format));
     }
+    // POS591 CSV — also usable via classic upload
+    reportConfigService.upsert(basePos591("CSV"));
+
+    // NITE001 — landing demo with inputFilenamePattern ending in .csv
+    reportConfigService.upsert(nite001Csv());
   }
 
   private static ReportConfigRequest basePos591(String format) {
@@ -38,6 +44,7 @@ public class DefaultConfigSeeder implements ApplicationRunner {
             + format
             + " only. Other formats require their own config row.");
     request.setEnabled(true);
+    request.setInputFilenamePattern(ReadyFilenameParser.DEFAULT_INPUT_PATTERN);
 
     if ("CSV".equals(format)) {
       request.setSplitColumnName("firm_id");
@@ -51,6 +58,21 @@ public class DefaultConfigSeeder implements ApplicationRunner {
     request.setFirmMetadataPattern(
         "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)");
     request.setDateFormat("MM/dd/yyyy");
+    return request;
+  }
+
+  private static ReportConfigRequest nite001Csv() {
+    ReportConfigRequest request = new ReportConfigRequest();
+    request.setReportId("NITE001");
+    request.setFormat("CSV");
+    request.setName("NITE001 — CSV");
+    request.setDescription(
+        "Demo report for landing files like NITE001.test.20260809.ready.csv. "
+            + "inputFilenamePattern is part of the JSON config.");
+    request.setSplitColumnName("firm_id");
+    request.setOutputSplitFilenamePattern(SplitFilenamePattern.DEFAULT_CSV);
+    request.setInputFilenamePattern("{reportId}.{exchange}.{yyyyMMdd}.{status}.csv");
+    request.setEnabled(true);
     return request;
   }
 }

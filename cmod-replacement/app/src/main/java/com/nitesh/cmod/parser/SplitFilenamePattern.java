@@ -7,20 +7,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Renders CSV split object names from a filename pattern.
+ * Renders the <em>leaf</em> output filename only (not a storage path).
  *
- * <p>Example: {@code pos591.[firm_id].yyyyMMdd.csv} → {@code pos591.445.20260809.csv}
+ * <p>Example: {@code nite001.[firm_id].yyyyMMdd} → {@code nite001.445.20260809}
  *
- * <ul>
- *   <li>{@code [firm_id]} / {@code [splitColumnName]} — value of the split column
- *   <li>{@code yyyyMMdd} — compact business/ingest date (also {@code yyyy-MM-dd})
- *   <li>{@code {reportId}} — report id (lowercased)
- * </ul>
+ * <p>GCS directory is built separately from the report filename date via {@code GcsPathBuilder}.
  */
 public final class SplitFilenamePattern {
 
-  /** Default flat filename style requested for CSV splits. */
-  public static final String DEFAULT_CSV = "{reportId}.[firm_id].yyyyMMdd.csv";
+  /** Default leaf filename for CSV splits (extensionless). */
+  public static final String DEFAULT_CSV = "{reportId}.[firm_id].yyyyMMdd";
 
   private static final Pattern UNSAFE = Pattern.compile("[^a-zA-Z0-9._-]+");
   private static final Pattern BRACKET = Pattern.compile("\\[([^\\]]+)\\]");
@@ -28,6 +24,7 @@ public final class SplitFilenamePattern {
 
   private SplitFilenamePattern() {}
 
+  /** Render leaf filename only — path separators are rejected. */
   public static String render(
       String pattern,
       String reportId,
@@ -37,6 +34,8 @@ public final class SplitFilenamePattern {
       LocalDate businessDate,
       int seq) {
     String template = pattern == null || pattern.isBlank() ? DEFAULT_CSV : pattern.trim();
+    validate(template);
+
     LocalDate date = businessDate == null ? LocalDate.now() : businessDate;
     String fmt =
         format == null || format.isBlank() ? "csv" : format.toLowerCase(Locale.ROOT);
@@ -62,16 +61,13 @@ public final class SplitFilenamePattern {
     out = out.replace("yyyyMMdd", date.format(DateTimeFormatter.ofPattern("yyyyMMdd")));
     out = out.replace("yyyy-MM-dd", date.format(DateTimeFormatter.ISO_LOCAL_DATE));
 
-    out = out.replace('\\', '/').replaceAll("/+", "/");
-    if (out.startsWith("/")) {
-      out = out.substring(1);
-    }
-    if (out.contains("..")) {
-      throw new IllegalArgumentException(
-          "outputSplitFilenamePattern must not contain '..': " + pattern);
+    out = out.replace('\\', '/');
+    int slash = out.lastIndexOf('/');
+    if (slash >= 0) {
+      out = out.substring(slash + 1);
     }
     if (out.isBlank()) {
-      throw new IllegalArgumentException("outputSplitFilenamePattern resolved to empty path");
+      throw new IllegalArgumentException("outputSplitFilenamePattern resolved to empty filename");
     }
     return out;
   }
@@ -115,7 +111,10 @@ public final class SplitFilenamePattern {
     return cleaned.isBlank() ? "unknown" : cleaned;
   }
 
-  /** Quick structural check at onboard time. */
+  /**
+   * Onboard-time check. Pattern is a <em>filename</em> only — do not put directory paths here; GCS
+   * folders come from the report filename date.
+   */
   public static void validate(String pattern) {
     if (pattern == null || pattern.isBlank()) {
       return;
@@ -123,6 +122,11 @@ public final class SplitFilenamePattern {
     String p = pattern.trim();
     if (p.contains("..")) {
       throw new IllegalArgumentException("outputSplitFilenamePattern must not contain '..'");
+    }
+    if (p.contains("/") || p.contains("\\")) {
+      throw new IllegalArgumentException(
+          "outputSplitFilenamePattern must be a filename only (no directories). "
+              + "Storage path is derived from the date in the report filename.");
     }
     Matcher braces = BRACE.matcher(p);
     while (braces.find()) {

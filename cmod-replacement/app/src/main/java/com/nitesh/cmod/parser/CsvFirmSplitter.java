@@ -18,8 +18,11 @@ import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
 
 /**
- * Splits a CSV by a single configured column ({@code splitColumnName}) into one file per distinct
- * value, using {@code outputSplitFilenamePattern} for object keys.
+ * Splits a CSV by a single configured column ({@code splitColumnName}).
+ *
+ * <p>{@code outputSplitFilenamePattern} names the leaf file only. The GCS directory is always
+ * {@code {reportId}/{yyyy}/{MM}/{dd}/split/} using the report's business date (from the landing
+ * filename).
  */
 public final class CsvFirmSplitter {
 
@@ -27,6 +30,12 @@ public final class CsvFirmSplitter {
 
   public static List<SplitResult> split(
       ReportConfigEntity config, Path sourceFile, Path splitsRoot) throws Exception {
+    return split(config, sourceFile, splitsRoot, LocalDate.now());
+  }
+
+  public static List<SplitResult> split(
+      ReportConfigEntity config, Path sourceFile, Path splitsRoot, LocalDate businessDate)
+      throws Exception {
     String splitColumn = config.getSplitColumnName();
     if (splitColumn == null || splitColumn.isBlank()) {
       throw new IllegalArgumentException(
@@ -40,7 +49,7 @@ public final class CsvFirmSplitter {
 
     Map<String, SplitBucket> buckets = new LinkedHashMap<>();
     Map<String, Integer> subIds = new HashMap<>();
-    LocalDate ingestDate = LocalDate.now();
+    LocalDate date = businessDate == null ? LocalDate.now() : businessDate;
 
     CSVFormat format =
         CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setDelimiter(',').build();
@@ -62,15 +71,18 @@ public final class CsvFirmSplitter {
         SplitBucket bucket = buckets.get(splitValue);
         if (bucket == null) {
           int subId = subIds.merge(splitValue, 1, Integer::sum);
-          String relative =
+          String leaf =
               SplitFilenamePattern.render(
                   filenamePattern,
                   config.getReportId(),
                   config.getFormat(),
                   splitColumn,
                   splitValue,
-                  ingestDate,
+                  date,
                   subId);
+          String relative =
+              com.nitesh.cmod.storage.GcsPathBuilder.splitObjectKey(
+                  config.getReportId(), date, leaf);
           Path out = splitsRoot.resolve(relative);
           Files.createDirectories(out.getParent());
           CSVPrinter printer =
@@ -85,7 +97,7 @@ public final class CsvFirmSplitter {
           if (!headerNames.isEmpty()) {
             printer.printRecord(headerNames);
           }
-          bucket = new SplitBucket(splitValue, ingestDate, relative, printer, headerNames);
+          bucket = new SplitBucket(splitValue, date, relative, printer, headerNames);
           buckets.put(splitValue, bucket);
         }
 

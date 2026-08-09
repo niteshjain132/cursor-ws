@@ -5,10 +5,12 @@ import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.parser.format.ReportLineExtractor;
 import com.nitesh.cmod.sidecar.PythonSidecarClient;
+import com.nitesh.cmod.storage.GcsPathBuilder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,45 +53,70 @@ public class ReportSplitRunner {
       String contentType)
       throws Exception {
     String name = originalFilename != null ? originalFilename : sourceFile.getFileName().toString();
-    ReportFormat detected = ReportFormatDetector.detect(name, contentType);
     ReportFormat configured = ReportFormat.parse(config.getFormat());
-    ReportFormatDetector.assertMatchesConfig(detected, configured.name());
+    String inputPattern = ReadyFilenameParser.normalizePattern(config.getInputFilenamePattern());
 
-    if (configured == ReportFormat.CSV) {
-      List<SplitResult> splits = CsvFirmSplitter.split(config, sourceFile, splitsRoot);
-      return annotateFormat(splits, configured.name());
+    // Landing/claim names take format from onboarded config only (pattern may include .csv etc.).
+    if (!ReadyFilenameParser.matches(name, inputPattern)) {
+      ReportFormat detected = ReportFormatDetector.detect(name, contentType);
+      ReportFormatDetector.assertMatchesConfig(detected, configured.name());
     }
 
-    return splitLineOriented(config, sourceFile, splitsRoot, configured);
+    return splitWithConfiguredFormat(config, sourceFile, splitsRoot, configured, name, inputPattern);
+  }
+
+  private List<SplitResult> splitWithConfiguredFormat(
+      ReportConfigEntity config,
+      Path sourceFile,
+      Path splitsRoot,
+      ReportFormat configured,
+      String originalFilename,
+      String inputPattern)
+      throws Exception {
+    LocalDate businessDate = LocalDate.now();
+    String exchange = "";
+    if (ReadyFilenameParser.matches(originalFilename, inputPattern)) {
+      ReadyFilenameParser.ParsedReadyFile parsed =
+          ReadyFilenameParser.parse(originalFilename, inputPattern);
+      businessDate = parsed.businessDate();
+      exchange = parsed.exchange();
+    }
+
+    if (configured == ReportFormat.CSV) {
+      List<SplitResult> splits =
+          CsvFirmSplitter.split(config, sourceFile, splitsRoot, businessDate);
+      return annotateFormat(annotateExchange(splits, exchange), configured.name());
+    }
+
+    return splitLineOriented(config, sourceFile, splitsRoot, configured, businessDate, exchange);
   }
 
   private List<SplitResult> splitLineOriented(
-      ReportConfigEntity config, Path sourceFile, Path splitsRoot, ReportFormat format)
+      ReportConfigEntity config,
+      Path sourceFile,
+      Path splitsRoot,
+      ReportFormat format,
+      LocalDate fallbackDate,
+      String fallbackExchange)
       throws Exception {
     StreamingReportSplitter.CompiledConfig compiled = compile(config);
     List<SplitResult> results = new ArrayList<>();
-    String outExt = "txt";
 
     StreamingReportSplitter splitter =
         new StreamingReportSplitter(
             compiled,
             firm -> {
-              String yyyy = firm.businessDate.getYear() + "";
-              String mm = String.format("%02d", firm.businessDate.getMonthValue());
-              String dd = String.format("%02d", firm.businessDate.getDayOfMonth());
-              String sub = String.format("%04d", firm.subId);
-              // Keep format in object key so TEXT/HTML/PDF splits don't collide in GCS/UI.
-              firm.relativePath =
-                  String.format(
-                      "%s/%s/%s/%s/%s/firm_%s/%s.%s",
+              LocalDate date = firm.businessDate != null ? firm.businessDate : fallbackDate;
+              String leaf =
+                  SplitFilenamePattern.render(
+                      SplitFilenamePattern.DEFAULT_CSV,
                       firm.reportId,
-                      format.name().toLowerCase(Locale.ROOT),
-                      yyyy,
-                      mm,
-                      dd,
+                      format.name(),
+                      "firm_id",
                       firm.firmId,
-                      sub,
-                      outExt);
+                      date,
+                      firm.subId);
+              firm.relativePath = GcsPathBuilder.splitObjectKey(firm.reportId, date, leaf);
             },
             () ->
                 new StreamingReportSplitter.SplitSink() {
@@ -120,12 +147,16 @@ public class ReportSplitRunner {
                   public SplitResult closeAndBuild() throws Exception {
                     writer.flush();
                     writer.close();
+                    String exch =
+                        firm.exchange == null || firm.exchange.isBlank()
+                            ? fallbackExchange
+                            : firm.exchange;
                     SplitResult result =
                         SplitResult.builder()
                             .reportId(firm.reportId)
                             .sourceFormat(format.name())
                             .businessDate(firm.businessDate)
-                            .exchange(firm.exchange)
+                            .exchange(exch == null ? "" : exch)
                             .firmId(firm.firmId)
                             .firmName(firm.firmName)
                             .profile(firm.profile)
@@ -170,6 +201,32 @@ public class ReportSplitRunner {
       }
     }
     return ReportLineExtractor.lines(sourceFile, format);
+  }
+
+  private static List<SplitResult> annotateExchange(List<SplitResult> splits, String exchange) {
+    if (exchange == null || exchange.isBlank()) {
+      return splits;
+    }
+    List<SplitResult> out = new ArrayList<>(splits.size());
+    for (SplitResult s : splits) {
+      String exch =
+          s.getExchange() == null || s.getExchange().isBlank() ? exchange : s.getExchange();
+      out.add(
+          SplitResult.builder()
+              .reportId(s.getReportId())
+              .sourceFormat(s.getSourceFormat())
+              .businessDate(s.getBusinessDate())
+              .exchange(exch)
+              .firmId(s.getFirmId())
+              .firmName(s.getFirmName())
+              .profile(s.getProfile())
+              .relativePath(s.getRelativePath())
+              .pageCount(s.getPageCount())
+              .recordCount(s.getRecordCount())
+              .lines(s.getLines())
+              .build());
+    }
+    return out;
   }
 
   private static List<SplitResult> annotateFormat(List<SplitResult> splits, String format) {

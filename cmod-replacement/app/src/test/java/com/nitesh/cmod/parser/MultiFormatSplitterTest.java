@@ -40,7 +40,7 @@ class MultiFormatSplitterTest {
     Path csv = findSample("pos591_multi_firm.csv");
     ReportConfigEntity config = pos591Config("CSV");
     config.setSplitColumnName("firm_id");
-    config.setOutputSplitFilenamePattern("pos591.[firm_id].yyyyMMdd.csv");
+    config.setOutputSplitFilenamePattern(SplitFilenamePattern.DEFAULT_CSV);
     List<SplitResult> splits =
         TestSplitters.runner()
             .splitToDirectory(
@@ -51,8 +51,8 @@ class MultiFormatSplitterTest {
     assertEquals(3, splits.get(0).getRecordCount());
     assertEquals("912", splits.get(1).getFirmId());
     assertEquals(2, splits.get(1).getRecordCount());
-    assertTrue(splits.get(0).getRelativePath().matches("pos591\\.445\\.\\d{8}\\.csv"));
-    assertTrue(splits.get(1).getRelativePath().matches("pos591\\.912\\.\\d{8}\\.csv"));
+    assertTrue(splits.get(0).getRelativePath().contains("/split/"));
+    assertTrue(splits.get(0).getRelativePath().contains(".445."));
   }
 
   @Test

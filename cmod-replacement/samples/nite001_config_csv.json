@@ -1,0 +1,10 @@
+{
+  "reportId": "NITE001",
+  "format": "CSV",
+  "name": "NITE001 — CSV",
+  "description": "Landing demo: NITE001.test.20260809.ready.csv",
+  "splitColumnName": "firm_id",
+  "inputFilenamePattern": "{reportId}.{exchange}.{yyyyMMdd}.{status}.csv",
+  "outputSplitFilenamePattern": "{reportId}.[firm_id].yyyyMMdd",
+  "enabled": true
+}

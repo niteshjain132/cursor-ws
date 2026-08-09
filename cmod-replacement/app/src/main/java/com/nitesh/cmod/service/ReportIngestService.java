@@ -6,6 +6,7 @@ import com.nitesh.cmod.domain.ReportConfigEntity;
 import com.nitesh.cmod.domain.SplitFileEntity;
 import com.nitesh.cmod.dto.ApiDtos.IngestJobResponse;
 import com.nitesh.cmod.dto.ApiDtos.SplitFileResponse;
+import com.nitesh.cmod.parser.ReadyFilenameParser;
 import com.nitesh.cmod.parser.ReportSplitRunner;
 import com.nitesh.cmod.parser.SplitResult;
 import com.nitesh.cmod.parser.format.FormatLabels;
@@ -13,6 +14,7 @@ import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.repository.IngestJobRepository;
 import com.nitesh.cmod.repository.SplitFileRepository;
+import com.nitesh.cmod.storage.GcsPathBuilder;
 import com.nitesh.cmod.storage.ObjectStorage;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,6 +40,7 @@ public class ReportIngestService {
   private final ReportSplitRunner reportSplitRunner;
   private final ObjectStorage objectStorage;
   private final ExecutorService virtualThreadExecutor;
+  private final IngestJobLifecycleService jobLifecycle;
 
   public ReportIngestService(
       ReportConfigService reportConfigService,
@@ -46,7 +49,8 @@ public class ReportIngestService {
       StorageProperties storageProperties,
       ReportSplitRunner reportSplitRunner,
       ObjectStorage objectStorage,
-      ExecutorService virtualThreadExecutor) {
+      ExecutorService virtualThreadExecutor,
+      IngestJobLifecycleService jobLifecycle) {
     this.reportConfigService = reportConfigService;
     this.splitFileRepository = splitFileRepository;
     this.ingestJobRepository = ingestJobRepository;
@@ -54,18 +58,131 @@ public class ReportIngestService {
     this.reportSplitRunner = reportSplitRunner;
     this.objectStorage = objectStorage;
     this.virtualThreadExecutor = virtualThreadExecutor;
+    this.jobLifecycle = jobLifecycle;
   }
 
-  @Transactional
+  /**
+   * Preferred landing path: upload a file matching the config's {@code inputFilenamePattern}, land
+   * under a deterministic GCS key, claim with rename ({@code ready} → {@code processing}), then
+   * split using the matched config.
+   */
+  public IngestJobResponse ingestReady(MultipartFile file) {
+    if (file == null || file.isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report file is required");
+    }
+    String originalName =
+        file.getOriginalFilename() == null ? "upload.ready" : file.getOriginalFilename();
+
+    ReportConfigService.LandingMatch match =
+        reportConfigService.requireMatchingLandingFile(originalName);
+    ReportConfigEntity config = match.config();
+    ReadyFilenameParser.ParsedReadyFile parsed = match.parsed();
+    ReportFormat expected = ReportFormat.parse(config.getFormat());
+
+    String landingKey =
+        GcsPathBuilder.landingObjectKey(parsed.reportId(), parsed.businessDate(), parsed.leafName());
+    String processingKey =
+        GcsPathBuilder.landingObjectKey(
+            parsed.reportId(),
+            parsed.businessDate(),
+            parsed.withStatus(ReadyFilenameParser.PROCESSING));
+    String doneKey =
+        GcsPathBuilder.landingObjectKey(
+            parsed.reportId(), parsed.businessDate(), parsed.withStatus(ReadyFilenameParser.DONE));
+    String failedKey =
+        GcsPathBuilder.landingObjectKey(
+            parsed.reportId(),
+            parsed.businessDate(),
+            parsed.withStatus(ReadyFilenameParser.FAILED));
+
+    String jobId = UUID.randomUUID().toString();
+    Long sourceBytes = file.getSize() > 0 ? file.getSize() : null;
+    IngestJobEntity job =
+        jobLifecycle.start(jobId, config.getReportId(), parsed.leafName(), sourceBytes);
+
+    Path staging =
+        storageProperties.uploadsPath().resolve(jobId + "_" + sanitize(parsed.leafName()));
+    List<SplitFileResponse> splitResponses = new ArrayList<>();
+    String processingUri = null;
+
+    try {
+      Files.copy(file.getInputStream(), staging, StandardCopyOption.REPLACE_EXISTING);
+
+      String readyUri = objectStorage.upload(landingKey, staging);
+      processingUri = objectStorage.rename(readyUri, processingKey);
+
+      Path workCopy =
+          storageProperties
+              .uploadsPath()
+              .resolve(jobId + "_" + sanitize(parsed.withStatus(ReadyFilenameParser.PROCESSING)));
+      try (var in = objectStorage.open(processingUri)) {
+        Files.copy(in, workCopy, StandardCopyOption.REPLACE_EXISTING);
+      }
+
+      List<SplitResult> splits =
+          virtualThreadExecutor
+              .submit(
+                  () ->
+                      reportSplitRunner.splitToDirectory(
+                          config,
+                          workCopy,
+                          storageProperties.splitsPath(),
+                          parsed.withStatus(ReadyFilenameParser.PROCESSING),
+                          contentTypeFor(expected)))
+              .get();
+
+      for (SplitResult split : splits) {
+        Path localSplit = storageProperties.splitsPath().resolve(split.getRelativePath());
+        String gcsUri = objectStorage.upload(split.getRelativePath(), localSplit);
+        SplitFileEntity entity = persistSplit(split, expected, gcsUri, parsed.leafName(), jobId);
+        splitResponses.add(toSplitResponse(entity));
+      }
+
+      objectStorage.rename(processingUri, doneKey);
+
+      String message =
+          "Landed "
+              + landingKey
+              + " → claimed .processing → config "
+              + config.getReportId()
+              + "/"
+              + expected.name()
+              + " (pattern "
+              + parsed.inputPattern()
+              + "); "
+              + splits.size()
+              + " split(s); done at "
+              + doneKey;
+      jobLifecycle.complete(jobId, splits.size(), message);
+      job = jobLifecycle.require(jobId);
+      return toJobResponse(job, splitResponses);
+    } catch (ResponseStatusException e) {
+      failClaim(processingUri, failedKey);
+      jobLifecycle.fail(jobId, e.getReason());
+      throw e;
+    } catch (Exception e) {
+      failClaim(processingUri, failedKey);
+      jobLifecycle.fail(jobId, e.getMessage());
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR, "Ingest failed: " + e.getMessage(), e);
+    }
+  }
+
+  /** Legacy multipart ingest with explicit reportId + format query params. */
   public IngestJobResponse ingest(String reportId, String format, MultipartFile file) {
     if (file == null || file.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report file is required");
     }
 
-    ReportConfigEntity config = reportConfigService.requireEnabled(reportId, format);
-    String jobId = UUID.randomUUID().toString();
     String originalName =
         file.getOriginalFilename() == null ? "upload.bin" : file.getOriginalFilename();
+
+    if (reportConfigService.matchesAnyLandingPattern(originalName)) {
+      return ingestReady(file);
+    }
+
+    ReportConfigEntity config = reportConfigService.requireEnabled(reportId, format);
+    String jobId = UUID.randomUUID().toString();
 
     ReportFormat detected = ReportFormatDetector.detect(originalName, file.getContentType());
     ReportFormat expected = ReportFormat.parse(config.getFormat());
@@ -78,17 +195,12 @@ public class ReportIngestService {
               + expected
               + " for reportId="
               + reportId
-              + ". Onboard a separate config for each format.");
+              + ". Onboard a separate config for each format, or use a filename matching the"
+              + " config's inputFilenamePattern.");
     }
 
-    IngestJobEntity job = new IngestJobEntity();
-    job.setId(jobId);
-    job.setReportId(reportId);
-    job.setSourceFileName(originalName);
-    job.setStatus(IngestJobEntity.Status.RUNNING);
-    job.setSplitCount(0);
-    job.setStartedAt(Instant.now());
-    ingestJobRepository.save(job);
+    Long sourceBytes = file.getSize() > 0 ? file.getSize() : null;
+    IngestJobEntity job = jobLifecycle.start(jobId, reportId, originalName, sourceBytes);
 
     Path uploadPath = storageProperties.uploadsPath().resolve(jobId + "_" + sanitize(originalName));
     List<SplitFileResponse> splitResponses = new ArrayList<>();
@@ -96,7 +208,6 @@ public class ReportIngestService {
     try {
       Files.copy(file.getInputStream(), uploadPath, StandardCopyOption.REPLACE_EXISTING);
 
-      // Blocking split (+ optional Python sidecar) on a virtual thread (Project Loom).
       List<SplitResult> splits =
           virtualThreadExecutor
               .submit(
@@ -111,46 +222,28 @@ public class ReportIngestService {
 
       for (SplitResult split : splits) {
         Path localSplit = storageProperties.splitsPath().resolve(split.getRelativePath());
-        String gcsUri = objectStorage.upload(split.getRelativePath(), localSplit);
-
-        SplitFileEntity entity = new SplitFileEntity();
-        entity.setId(UUID.randomUUID().toString());
-        entity.setReportId(split.getReportId());
-        entity.setSourceFormat(expected.name());
-        entity.setBusinessDate(split.getBusinessDate());
-        entity.setExchange(split.getExchange());
-        entity.setFirmId(split.getFirmId());
-        entity.setFirmName(split.getFirmName());
-        entity.setProfile(split.getProfile());
-        entity.setStoragePath(split.getRelativePath());
-        entity.setGcsPath(gcsUri);
-        entity.setPageCount(split.getPageCount());
-        entity.setRecordCount(split.getRecordCount());
-        entity.setSourceFileName(originalName);
-        entity.setJobId(jobId);
-        entity.setCreatedAt(Instant.now());
-        splitFileRepository.save(entity);
+        String objectKey = split.getRelativePath();
+        String gcsUri = objectStorage.upload(objectKey, localSplit);
+        SplitFileEntity entity = persistSplit(split, expected, gcsUri, originalName, jobId);
         splitResponses.add(toSplitResponse(entity));
       }
 
-      job.setStatus(IngestJobEntity.Status.COMPLETED);
-      job.setSplitCount(splits.size());
-      job.setMessage(
+      String message =
           "Config "
               + reportId
               + "/"
               + expected.name()
               + "; split into "
               + splits.size()
-              + " firm report(s); metadata in DB; objects at gs://");
-      job.setFinishedAt(Instant.now());
-      ingestJobRepository.save(job);
+              + " firm report(s); metadata in DB; objects at gs://";
+      jobLifecycle.complete(jobId, splits.size(), message);
+      job = jobLifecycle.require(jobId);
       return toJobResponse(job, splitResponses);
     } catch (ResponseStatusException e) {
-      failJob(job, e.getReason());
+      jobLifecycle.fail(jobId, e.getReason());
       throw e;
     } catch (Exception e) {
-      failJob(job, e.getMessage());
+      jobLifecycle.fail(jobId, e.getMessage());
       throw new ResponseStatusException(
           HttpStatus.INTERNAL_SERVER_ERROR, "Ingest failed: " + e.getMessage(), e);
     }
@@ -171,11 +264,52 @@ public class ReportIngestService {
     return toJobResponse(job, splits);
   }
 
-  private void failJob(IngestJobEntity job, String message) {
-    job.setStatus(IngestJobEntity.Status.FAILED);
-    job.setMessage(message);
-    job.setFinishedAt(Instant.now());
-    ingestJobRepository.save(job);
+  @Transactional
+  protected SplitFileEntity persistSplit(
+      SplitResult split,
+      ReportFormat expected,
+      String gcsUri,
+      String originalName,
+      String jobId) {
+    SplitFileEntity entity = new SplitFileEntity();
+    entity.setId(UUID.randomUUID().toString());
+    entity.setReportId(split.getReportId());
+    entity.setSourceFormat(expected.name());
+    entity.setBusinessDate(split.getBusinessDate());
+    entity.setExchange(split.getExchange());
+    entity.setFirmId(split.getFirmId());
+    entity.setFirmName(split.getFirmName());
+    entity.setProfile(split.getProfile());
+    entity.setStoragePath(split.getRelativePath());
+    entity.setGcsPath(gcsUri);
+    entity.setPageCount(split.getPageCount());
+    entity.setRecordCount(split.getRecordCount());
+    entity.setSourceFileName(originalName);
+    entity.setJobId(jobId);
+    entity.setCreatedAt(Instant.now());
+    return splitFileRepository.save(entity);
+  }
+
+  private void failClaim(String processingUri, String failedKey) {
+    if (processingUri == null) {
+      return;
+    }
+    try {
+      if (objectStorage.exists(processingUri)) {
+        objectStorage.rename(processingUri, failedKey);
+      }
+    } catch (Exception ignored) {
+      // best-effort
+    }
+  }
+
+  private static String contentTypeFor(ReportFormat format) {
+    return switch (format) {
+      case CSV -> "text/csv";
+      case HTML -> "text/html";
+      case PDF -> "application/pdf";
+      case TEXT -> "text/plain";
+    };
   }
 
   private static String sanitize(String name) {

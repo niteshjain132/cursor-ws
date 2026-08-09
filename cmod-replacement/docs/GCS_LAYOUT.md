@@ -1,50 +1,101 @@
 # GCS Layout
 
-## Buckets
+Local emulator root: `data/gcs/{bucket}/` (simulates a GCS bucket).
 
-Recommend one bucket (or separate landing vs serving):
+## Landing / source
 
-- `gs://<org>-clearing-reports`
+The **input filename pattern is part of the report JSON config**
+(`inputFilenamePattern`). Tokens:
 
-## Paths
+| Token | Meaning |
+|-------|---------|
+| `{reportId}` | Report id (must match the config's `reportId`) |
+| `{exchange}` | Exchange / venue token (optional in pattern) |
+| `{yyyyMMdd}` | Business date from the filename |
+| `{status}` | `ready` \| `processing` \| `done` \| `failed` |
 
-### Landing (raw ingest)
-
-```text
-landing/raw/{yyyy}/{mm}/{dd}/{originalFilename}
-```
-
-### Split outputs (searchable / downloadable)
-
-```text
-{reportId}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.txt
-```
-
-Example:
+A literal status segment is also accepted and treated as `{status}`:
 
 ```text
-gs://clearing-reports/POS591/2026/06/05/firm_445/0001.txt
-gs://clearing-reports/POS591/2026/06/05/firm_445/0002.txt
-gs://clearing-reports/POS591/2026/06/05/firm_912/0001.txt
+{reportId}.{exchange}.{yyyyMMdd}.ready
+→ same as {reportId}.{exchange}.{yyyyMMdd}.{status}
 ```
 
-### Dead letters
+Default pattern:
 
 ```text
-deadletter/{yyyy}/{mm}/{dd}/{originalFilename}.{reason}.txt
+{reportId}.{exchange}.{yyyyMMdd}.{status}
+NITE001.NASDAQ.20260809.ready
 ```
 
-## Naming rules
+CSV with a trailing extension (seeded NITE001 demo):
 
-- `{yyyy}/{mm}/{dd}` derived from `businessDate`, not ingest clock.
-- `firm_{firmId}` zero-padded only if product standard requires; default: raw id (`firm_445`).
-- `{subId}` zero-padded 4 digits, monotonic per (`reportId`, `businessDate`, `firmId`) within one parse job.
-- Object content-type: `text/plain; charset=utf-8`.
+```text
+{reportId}.{exchange}.{yyyyMMdd}.{status}.csv
+NITE001.test.20260809.ready.csv
+```
 
-## IAM (sketch)
+Status transitions rebuild the leaf from the same pattern (so trailing `.csv` is
+preserved):
 
-| Principal | Roles |
-|-----------|-------|
-| Parser job SA | `storage.objectCreator` / `objectViewer` on landing + splits |
-| API SA | `storage.objectViewer` + ability to sign blobs (or IAM signBlob) |
-| Humans | no direct object ACLs; access via signed URLs only |
+```text
+NITE001.test.20260809.ready.csv
+→ NITE001.test.20260809.processing.csv
+→ NITE001.test.20260809.done.csv
+```
+
+Deterministic object key (no recursive search):
+
+```text
+{reportIdLower}/{yyyy}/{MM}/{dd}/{leaf}
+nite001/2026/08/09/NITE001.test.20260809.ready.csv
+```
+
+URI:
+
+```text
+gs://cmod-demo-bucket/nite001/2026/08/09/NITE001.test.20260809.ready.csv
+```
+
+### Claim / status suffixes
+
+| Status | Meaning |
+|--------|---------|
+| `ready` | Landed, waiting to be claimed |
+| `processing` | Claimed — rename before split to avoid double processing |
+| `done` | Successfully processed |
+| `failed` | Processing failed |
+
+## Split outputs
+
+Directory is always from reportId + date in the report filename (not from
+`outputSplitFilenamePattern`):
+
+```text
+{reportIdLower}/{yyyy}/{MM}/{dd}/split/{outputFileName}
+nite001/2026/08/09/split/nite001.445.20260809
+```
+
+`outputSplitFilenamePattern` is the **leaf only**, e.g. `{reportId}.[firm_id].yyyyMMdd`.
+
+## External download (compose URI from body)
+
+`POST /api/gcs/resolve` or `POST /api/gcs/download`:
+
+```json
+{
+  "reportId": "NITE001",
+  "businessDate": "2026-08-09",
+  "filename": "NITE001.test.20260809.done.csv"
+}
+```
+
+Builds `gs://{bucket}/nite001/2026/08/09/NITE001.test.20260809.done.csv` directly — no listing.
+
+For a firm split, set `"filename": "split/nite001.222.20260809"`.
+
+## Config lookup
+
+Landing ingest finds the **enabled config whose `inputFilenamePattern` matches**
+the filename. Captured `{reportId}` must equal that config's `reportId`. Exactly
+one such match is allowed; its `format` (CSV/TEXT/HTML/PDF) drives processing.

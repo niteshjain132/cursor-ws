@@ -37,12 +37,19 @@ public class ReportConfigRequest {
   private String splitColumnName;
 
   /**
-   * Optional for CSV. Example: {@code pos591.[firm_id].yyyyMMdd.csv} → {@code
-   * pos591.445.20260605.csv}. Placeholders: {@code [firm_id]}, {@code yyyyMMdd}, {@code
-   * {reportId}}.
+   * Optional for CSV. **Filename only** (no directories). Example: {@code
+   * {reportId}.[firm_id].yyyyMMdd} → {@code nite001.445.20260809}. GCS folder is derived from the
+   * date in the report filename.
    */
   @JsonAlias("output_split_filename_pattern")
   private String outputSplitFilenamePattern;
+
+  /**
+   * Landing filename pattern. Tokens: {@code {reportId}} {@code {exchange}} {@code {yyyyMMdd}}
+   * {@code {status}}. Example: {@code {reportId}.{exchange}.{yyyyMMdd}.{status}.csv}
+   */
+  @JsonAlias("input_filename_pattern")
+  private String inputFilenamePattern;
 
   private boolean enabled = true;
 
@@ -132,6 +139,14 @@ public class ReportConfigRequest {
 
   public void setOutputSplitFilenamePattern(String outputSplitFilenamePattern) {
     this.outputSplitFilenamePattern = outputSplitFilenamePattern;
+  }
+
+  public String getInputFilenamePattern() {
+    return inputFilenamePattern;
+  }
+
+  public void setInputFilenamePattern(String inputFilenamePattern) {
+    this.inputFilenamePattern = inputFilenamePattern;
   }
 
   public boolean isEnabled() {
