@@ -59,4 +59,27 @@ class ReadyFilenameParserTest {
         () -> ReadyFilenameParser.validatePattern("{reportId}.{yyyyMMdd}"));
     ReadyFilenameParser.validatePattern("{reportId}.{exchange}.{yyyyMMdd}.{status}.csv");
   }
+
+  @Test
+  void acceptsLiteralReadyAsStatusSlot() {
+    String pattern = "{reportId}.{exchange}.{yyyyMMdd}.ready";
+    ReadyFilenameParser.validatePattern(pattern);
+    assertEquals(
+        "{reportId}.{exchange}.{yyyyMMdd}.{status}",
+        ReadyFilenameParser.canonicalizePattern(pattern));
+
+    var parsed = ReadyFilenameParser.parse("NITE001.NASDAQ.20260809.ready", pattern);
+    assertEquals("ready", parsed.status());
+    assertEquals("NITE001.NASDAQ.20260809.processing", parsed.withStatus("processing"));
+    assertEquals("NITE001.NASDAQ.20260809.done", parsed.withStatus("done"));
+    assertTrue(ReadyFilenameParser.matches("NITE001.NASDAQ.20260809.processing", pattern));
+  }
+
+  @Test
+  void acceptsLiteralReadyWithCsvSuffix() {
+    String pattern = "{reportId}.{exchange}.{yyyyMMdd}.ready.csv";
+    ReadyFilenameParser.validatePattern(pattern);
+    var parsed = ReadyFilenameParser.parse("NITE001.test.20260809.ready.csv", pattern);
+    assertEquals("NITE001.test.20260809.processing.csv", parsed.withStatus("processing"));
+  }
 }

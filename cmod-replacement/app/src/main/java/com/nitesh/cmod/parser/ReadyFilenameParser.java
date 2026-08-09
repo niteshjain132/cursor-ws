@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -14,7 +15,13 @@ import java.util.regex.Pattern;
  *
  * <p>Default: {@code {reportId}.{exchange}.{yyyyMMdd}.{status}}
  *
- * <p>Also valid: {@code {reportId}.{exchange}.{yyyyMMdd}.{status}.csv}
+ * <p>Also valid:
+ *
+ * <ul>
+ *   <li>{@code {reportId}.{exchange}.{yyyyMMdd}.{status}.csv}
+ *   <li>{@code {reportId}.{exchange}.{yyyyMMdd}.ready} — literal status is treated as {@code
+ *       {status}} so claim renames still work
+ * </ul>
  *
  * <p>Tokens: {@code {reportId}} {@code {exchange}} {@code {yyyyMMdd}} {@code {status}} ({@code
  * ready}|{@code processing}|{@code done}|{@code failed})
@@ -28,6 +35,7 @@ public final class ReadyFilenameParser {
 
   public static final String DEFAULT_INPUT_PATTERN = "{reportId}.{exchange}.{yyyyMMdd}.{status}";
 
+  private static final Set<String> STATUSES = Set.of(READY, PROCESSING, DONE, FAILED);
   private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyyMMdd");
   private static final Pattern TOKEN = Pattern.compile("\\{([a-zA-Z]+)\\}");
 
@@ -53,11 +61,40 @@ public final class ReadyFilenameParser {
     return pattern.trim();
   }
 
-  public static void validatePattern(String pattern) {
+  /**
+   * Rewrites a literal status segment ({@code ready}|{@code processing}|{@code done}|{@code
+   * failed}) to {@code {status}} so matching and claim renames share one slot.
+   */
+  public static String canonicalizePattern(String pattern) {
     String p = normalizePattern(pattern);
-    if (p.contains("..") && !p.contains("{")) {
-      // allow ".." only as part of nothing meaningful; reject path traversal
+    if (p.contains("{status}")) {
+      return p;
     }
+    String[] parts = p.split("\\.", -1);
+    int found = -1;
+    for (int i = 0; i < parts.length; i++) {
+      String part = parts[i];
+      if (part.indexOf('{') >= 0) {
+        continue;
+      }
+      if (STATUSES.contains(part.toLowerCase(Locale.ROOT))) {
+        if (found >= 0) {
+          throw new IllegalArgumentException(
+              "inputFilenamePattern has multiple status segments; use a single {status} or one"
+                  + " literal ready|processing|done|failed");
+        }
+        found = i;
+      }
+    }
+    if (found < 0) {
+      return p;
+    }
+    parts[found] = "{status}";
+    return String.join(".", parts);
+  }
+
+  public static void validatePattern(String pattern) {
+    String p = canonicalizePattern(pattern);
     if (p.contains("/") || p.contains("\\")) {
       throw new IllegalArgumentException(
           "inputFilenamePattern must be a filename pattern only (no directories)");
@@ -70,7 +107,8 @@ public final class ReadyFilenameParser {
     }
     if (!p.contains("{status}")) {
       throw new IllegalArgumentException(
-          "inputFilenamePattern must include {status} (ready|processing|done|failed)");
+          "inputFilenamePattern must include {status} or a literal status segment"
+              + " (ready|processing|done|failed), e.g. {reportId}.{exchange}.{yyyyMMdd}.ready");
     }
     Matcher m = TOKEN.matcher(p);
     while (m.find()) {
@@ -100,17 +138,17 @@ public final class ReadyFilenameParser {
       throw new IllegalArgumentException("filename is required");
     }
     String leaf = leaf(filename);
-    String normalized = normalizePattern(pattern);
-    Pattern regex = toRegex(normalized);
+    String canonical = canonicalizePattern(pattern);
+    Pattern regex = toRegex(canonical);
     Matcher m = regex.matcher(leaf);
     if (!m.matches()) {
       throw new IllegalArgumentException(
           "Filename '"
               + leaf
               + "' does not match inputFilenamePattern '"
-              + normalized
+              + normalizePattern(pattern)
               + "'. Example: "
-              + example(normalized));
+              + example(canonical));
     }
     String reportId = m.group("reportId");
     String exchange = groupOrEmpty(m, "exchange");
@@ -121,13 +159,14 @@ public final class ReadyFilenameParser {
     } catch (DateTimeParseException e) {
       throw new IllegalArgumentException("Invalid yyyyMMdd date in filename: " + m.group("yyyyMMdd"));
     }
-    return new ParsedReadyFile(reportId, exchange, date, status, leaf, normalized);
+    // Store canonical pattern so withStatus() can rename ready → processing/done/failed
+    return new ParsedReadyFile(reportId, exchange, date, status, leaf, canonical);
   }
 
   /** Rebuild leaf name for a status transition while preserving pattern literals (e.g. .csv). */
   public static String render(
       String pattern, String reportId, String exchange, LocalDate businessDate, String status) {
-    String p = normalizePattern(pattern);
+    String p = canonicalizePattern(pattern);
     String out = p;
     out = out.replace("{reportId}", reportId == null ? "" : reportId);
     out = out.replace("{exchange}", exchange == null ? "" : exchange);
@@ -140,8 +179,7 @@ public final class ReadyFilenameParser {
   }
 
   public static String example(String pattern) {
-    return render(
-        pattern, "NITE001", "NASDAQ", LocalDate.of(2026, 8, 9), READY);
+    return render(pattern, "NITE001", "NASDAQ", LocalDate.of(2026, 8, 9), READY);
   }
 
   private static Pattern toRegex(String pattern) {

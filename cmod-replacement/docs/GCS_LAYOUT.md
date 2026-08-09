@@ -14,6 +14,13 @@ The **input filename pattern is part of the report JSON config**
 | `{yyyyMMdd}` | Business date from the filename |
 | `{status}` | `ready` \| `processing` \| `done` \| `failed` |
 
+A literal status segment is also accepted and treated as `{status}`:
+
+```text
+{reportId}.{exchange}.{yyyyMMdd}.ready
+→ same as {reportId}.{exchange}.{yyyyMMdd}.{status}
+```
+
 Default pattern:
 
 ```text
