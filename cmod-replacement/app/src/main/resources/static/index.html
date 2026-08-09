@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CMOD Replacement — Navigator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/app.css" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("cmod-theme");
+          var theme =
+            stored === "light" || stored === "dark"
+              ? stored
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="app-header">
+        <div class="brand-block">
+          <a class="brand" href="/">CMOD Replacement</a>
+          <p class="tagline">Navigator · stream, split, index</p>
+        </div>
+
+        <nav class="tabs" role="tablist" aria-label="Primary">
+          <button class="tab active" data-tab="onboard" role="tab" aria-selected="true">
+            Onboard
+          </button>
+          <button class="tab" data-tab="upload" role="tab" aria-selected="false">Upload</button>
+          <button class="tab" data-tab="splits" role="tab" aria-selected="false">
+            Processed files
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <span class="env-pill">Local demo</span>
+          <button
+            type="button"
+            id="theme-toggle"
+            class="theme-toggle"
+            aria-label="Toggle color theme"
+            title="Toggle light / dark"
+          >
+            <span class="theme-icon theme-icon-sun" aria-hidden="true">☀</span>
+            <span class="theme-icon theme-icon-moon" aria-hidden="true">☾</span>
+            <span class="theme-label">Theme</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="app-main">
+        <section id="panel-onboard" class="panel active" role="tabpanel">
+          <header class="panel-head">
+            <h1>Report onboarding</h1>
+            <p class="lede">
+              Each configuration is for <strong>one format only</strong> (TEXT, HTML, PDF, or CSV).
+              The same report ID can exist once per format — never one config covering all formats.
+            </p>
+          </header>
+
+          <form id="config-form" class="stack panel-body">
+            <label class="file-drop">
+              <span class="file-drop-title">JSON configuration file</span>
+              <span class="file-drop-hint">Drop a file here or choose from disk</span>
+              <input id="config-file" type="file" accept=".json,application/json" />
+            </label>
+            <label>
+              Configuration JSON
+              <textarea id="config-json" rows="16" spellcheck="false"></textarea>
+            </label>
+            <div class="actions">
+              <label class="inline-sample">
+                Sample format
+                <select id="sample-format">
+                  <option value="TEXT">TEXT</option>
+                  <option value="HTML">HTML</option>
+                  <option value="PDF">PDF</option>
+                  <option value="CSV">CSV</option>
+                </select>
+              </label>
+              <button type="button" id="load-sample-config" class="btn ghost">
+                Load POS591 sample
+              </button>
+              <button type="submit" class="btn primary">Save configuration</button>
+            </div>
+          </form>
+
+          <div id="config-status" class="status" hidden></div>
+
+          <div class="section-block">
+            <h2>Onboarded reports</h2>
+            <div class="table-wrap">
+              <table id="configs-table">
+                <thead>
+                  <tr>
+                    <th>Report ID</th>
+                    <th>Format</th>
+                    <th>Name</th>
+                    <th>Enabled</th>
+                    <th>Updated</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-upload" class="panel" role="tabpanel" hidden>
+          <header class="panel-head">
+            <h1>Upload &amp; split</h1>
+            <p class="lede">
+              Choose an onboarded <strong>report ID + format</strong> pair, then upload a matching
+              file. A TEXT config will reject PDF/HTML/CSV uploads.
+            </p>
+          </header>
+
+          <form id="upload-form" class="stack panel-body">
+            <label>
+              Report configuration
+              <select id="upload-report-id" required></select>
+            </label>
+            <label class="file-drop">
+              <span class="file-drop-title">Report file</span>
+              <span class="file-drop-hint">.txt · .html · .pdf · .csv</span>
+              <input
+                id="upload-file"
+                type="file"
+                accept=".txt,.text,.html,.htm,.pdf,.csv,text/plain,text/html,text/csv,application/pdf"
+                required
+              />
+            </label>
+            <div class="actions">
+              <button type="button" id="hint-sample" class="btn ghost">
+                Samples in /samples
+              </button>
+              <button type="submit" class="btn primary">Ingest &amp; split</button>
+            </div>
+          </form>
+
+          <div id="upload-status" class="status" hidden></div>
+          <div id="upload-result" class="result" hidden></div>
+        </section>
+
+        <section id="panel-splits" class="panel" role="tabpanel" hidden>
+          <header class="panel-head">
+            <h1>Processed files</h1>
+            <p class="lede">Search split firm reports and download results.</p>
+          </header>
+
+          <form id="filter-form" class="filters panel-body">
+            <label>
+              Report ID
+              <input id="filter-report-id" type="text" placeholder="POS591" />
+            </label>
+            <label>
+              Firm ID
+              <input id="filter-firm-id" type="text" placeholder="445" />
+            </label>
+            <label>
+              Exchange
+              <input id="filter-exchange" type="text" placeholder="CME" />
+            </label>
+            <label>
+              Business date
+              <input id="filter-business-date" type="date" />
+            </label>
+            <div class="actions filter-actions">
+              <button type="button" id="clear-filters" class="btn ghost">Clear</button>
+              <button type="submit" class="btn primary">Apply filters</button>
+            </div>
+          </form>
+
+          <div class="table-wrap">
+            <table id="splits-table">
+              <thead>
+                <tr>
+                  <th>Report ID</th>
+                  <th>Firm ID</th>
+                  <th>Firm Name</th>
+                  <th>Exchange</th>
+                  <th>Business Date</th>
+                  <th>Pages</th>
+                  <th>Records</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p id="splits-empty" class="muted empty-state" hidden>
+            No processed files match these filters.
+          </p>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>Splits stored under <code>data/splits</code></span>
+        <a href="/h2-console" target="_blank" rel="noopener">H2 console</a>
+      </footer>
+    </div>
+
+    <script src="/js/app.js"></script>
+  </body>
+</html>

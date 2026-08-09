@@ -1,0 +1,22 @@
+{
+  "reportId": "POS591",
+  "format": "CSV",
+  "name": "POS591 — CSV",
+  "description": "CME POS591 clearing report onboarded for CSV only.",
+  "headerPattern": "POS591",
+  "businessDatePattern": "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
+  "pagePattern": "PAGE:\\s*(\\d+)",
+  "firmMetadataPattern": "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
+  "dateFormat": "MM/dd/yyyy",
+  "csv": {
+    "hasHeader": true,
+    "delimiter": ",",
+    "firmIdColumn": "firm_id",
+    "firmNameColumn": "firm_name",
+    "exchangeColumn": "exchange",
+    "businessDateColumn": "business_date",
+    "profileColumn": "profile",
+    "reportIdColumn": "report_id"
+  },
+  "enabled": true
+}
