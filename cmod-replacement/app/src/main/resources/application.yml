@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: cmod-replacement
+  datasource:
+    url: jdbc:h2:mem:cmod;DB_CLOSE_DELAY=-1;MODE=PostgreSQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  servlet:
+    multipart:
+      max-file-size: 512MB
+      max-request-size: 512MB
+
+server:
+  port: 8080
+
+cmod:
+  storage:
+    root: ${user.dir}/data
+    splits-dir: ${cmod.storage.root}/splits
+    uploads-dir: ${cmod.storage.root}/uploads
+
+logging:
+  level:
+    com.nitesh.cmod: INFO

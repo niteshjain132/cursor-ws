@@ -1,0 +1,214 @@
+const SAMPLE_CONFIG = {
+  reportId: "POS591",
+  name: "Daily Trade and Position Register",
+  description: "CME POS591 fixed-width clearing report — split by Firm metadata line.",
+  headerPattern: "POS591",
+  businessDatePattern: "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
+  pagePattern: "PAGE:\\s*(\\d+)",
+  firmMetadataPattern:
+    "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
+  dateFormat: "MM/dd/yyyy",
+  enabled: true,
+};
+
+const tabs = document.querySelectorAll(".tab");
+const panels = {
+  onboard: document.getElementById("panel-onboard"),
+  upload: document.getElementById("panel-upload"),
+  splits: document.getElementById("panel-splits"),
+};
+
+tabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const id = tab.dataset.tab;
+    tabs.forEach((t) => {
+      t.classList.toggle("active", t === tab);
+      t.setAttribute("aria-selected", t === tab ? "true" : "false");
+    });
+    Object.entries(panels).forEach(([key, panel]) => {
+      const active = key === id;
+      panel.classList.toggle("active", active);
+      panel.hidden = !active;
+    });
+    if (id === "onboard") refreshConfigs();
+    if (id === "upload") populateReportSelect();
+    if (id === "splits") refreshSplits();
+  });
+});
+
+function showStatus(el, message, type) {
+  el.hidden = false;
+  el.className = `status ${type || ""}`;
+  el.textContent = message;
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, options);
+  const text = await res.text();
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = text;
+  }
+  if (!res.ok) {
+    const msg = body && body.message ? body.message : res.statusText;
+    throw new Error(msg || "Request failed");
+  }
+  return body;
+}
+
+async function refreshConfigs() {
+  const configs = await api("/api/configs");
+  const tbody = document.querySelector("#configs-table tbody");
+  tbody.innerHTML = "";
+  configs.forEach((c) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(c.reportId)}</td>
+      <td>${escapeHtml(c.name || "")}</td>
+      <td>${c.enabled ? "yes" : "no"}</td>
+      <td>${c.updatedAt ? new Date(c.updatedAt).toLocaleString() : ""}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function populateReportSelect() {
+  const configs = await api("/api/configs");
+  const select = document.getElementById("upload-report-id");
+  select.innerHTML = "";
+  configs
+    .filter((c) => c.enabled)
+    .forEach((c) => {
+      const opt = document.createElement("option");
+      opt.value = c.reportId;
+      opt.textContent = `${c.reportId} — ${c.name || c.reportId}`;
+      select.appendChild(opt);
+    });
+}
+
+document.getElementById("load-sample-config").addEventListener("click", () => {
+  document.getElementById("config-json").value = JSON.stringify(SAMPLE_CONFIG, null, 2);
+});
+
+document.getElementById("config-file").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  document.getElementById("config-json").value = await file.text();
+});
+
+document.getElementById("config-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const status = document.getElementById("config-status");
+  try {
+    const raw = document.getElementById("config-json").value.trim();
+    if (!raw) throw new Error("Paste or load a JSON configuration first");
+    JSON.parse(raw); // validate
+    const saved = await api("/api/configs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: raw,
+    });
+    showStatus(status, `Saved configuration for ${saved.reportId}`, "ok");
+    await refreshConfigs();
+  } catch (err) {
+    showStatus(status, err.message, "error");
+  }
+});
+
+document.getElementById("upload-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const status = document.getElementById("upload-status");
+  const result = document.getElementById("upload-result");
+  result.hidden = true;
+  try {
+    const reportId = document.getElementById("upload-report-id").value;
+    const file = document.getElementById("upload-file").files?.[0];
+    if (!file) throw new Error("Choose a report file to upload");
+    const form = new FormData();
+    form.append("file", file);
+    const job = await api(`/api/ingest?reportId=${encodeURIComponent(reportId)}`, {
+      method: "POST",
+      body: form,
+    });
+    showStatus(
+      status,
+      `Job ${job.status}: ${job.message || ""} (${job.splitCount} split file(s))`,
+      job.status === "COMPLETED" ? "ok" : "error"
+    );
+    result.hidden = false;
+    result.innerHTML = `
+      <p><strong>Job</strong> ${escapeHtml(job.id)}</p>
+      <p><strong>Source</strong> ${escapeHtml(job.sourceFileName || "")}</p>
+      <ul>
+        ${(job.splits || [])
+          .map(
+            (s) =>
+              `<li>Firm ${escapeHtml(s.firmId)} ${escapeHtml(s.firmName || "")} →
+               <a href="/api/splits/${encodeURIComponent(s.id)}/download">download</a>
+               · <code>${escapeHtml(s.gcsPath)}</code></li>`
+          )
+          .join("")}
+      </ul>
+    `;
+  } catch (err) {
+    showStatus(status, err.message, "error");
+  }
+});
+
+document.getElementById("filter-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await refreshSplits();
+});
+
+document.getElementById("clear-filters").addEventListener("click", async () => {
+  document.getElementById("filter-report-id").value = "";
+  document.getElementById("filter-firm-id").value = "";
+  document.getElementById("filter-exchange").value = "";
+  document.getElementById("filter-business-date").value = "";
+  await refreshSplits();
+});
+
+async function refreshSplits() {
+  const params = new URLSearchParams();
+  const reportId = document.getElementById("filter-report-id").value.trim();
+  const firmId = document.getElementById("filter-firm-id").value.trim();
+  const exchange = document.getElementById("filter-exchange").value.trim();
+  const businessDate = document.getElementById("filter-business-date").value;
+  if (reportId) params.set("reportId", reportId);
+  if (firmId) params.set("firmId", firmId);
+  if (exchange) params.set("exchange", exchange);
+  if (businessDate) params.set("businessDate", businessDate);
+
+  const splits = await api(`/api/splits?${params.toString()}`);
+  const tbody = document.querySelector("#splits-table tbody");
+  const empty = document.getElementById("splits-empty");
+  tbody.innerHTML = "";
+  empty.hidden = splits.length > 0;
+  splits.forEach((s) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(s.reportId)}</td>
+      <td>${escapeHtml(s.firmId || "")}</td>
+      <td>${escapeHtml(s.firmName || "")}</td>
+      <td>${escapeHtml(s.exchange || "")}</td>
+      <td>${escapeHtml(s.businessDate || "")}</td>
+      <td>${s.pageCount ?? ""}</td>
+      <td>${s.recordCount ?? ""}</td>
+      <td><a href="/api/splits/${encodeURIComponent(s.id)}/download">Download</a></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+refreshConfigs().catch(console.error);
+document.getElementById("config-json").value = JSON.stringify(SAMPLE_CONFIG, null, 2);

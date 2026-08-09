@@ -1,20 +1,11 @@
 # Navigator Search UI
 
-Search table for split clearing reports.
+Served by the Spring Boot app at http://localhost:8080
 
-## Planned UI
+**Tabs**
 
-**Filters:** Report ID, Firm ID, Exchange, Business Date.
+1. Onboard config — upload/paste JSON report definition
+2. Upload report — select config, upload fixed-width file, stream-split
+3. Processed files — filter by report/firm/exchange/date + download
 
-**Table columns:** Report ID | Firm ID | Firm Name | Exchange | Business Date | Download
-
-Download calls `GET /api/reports/{id}/download-url` and opens the signed GCS URL.
-
-## Planned stack
-
-- Vite + React + TypeScript
-- Thin API client wrapping search + download-url
-
-## Wire to API
-
-See [`../docs/API_CONTRACT.md`](../docs/API_CONTRACT.md). Design notes in [`../docs/PLAN.md`](../docs/PLAN.md) §8.
+Source: `../app/src/main/resources/static/`

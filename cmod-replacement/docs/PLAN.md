@@ -1,5 +1,24 @@
 # CMOD Replacement — Implementation Plan
 
+## Status
+
+**Runnable demo** in [`app/`](../app/) — H2 in-memory metadata, JSON report onboarding UI, upload/split, processed-files browser.
+
+Longer-term GCP/GCS items remain below for production hardening.
+
+---
+
+## Demo stack (implemented)
+
+| Concern | Choice |
+|---------|--------|
+| Metadata DB | **H2 in-memory** (`jdbc:h2:mem:cmod`) |
+| Split storage | Local `data/splits/...` (GCS-style path recorded in metadata) |
+| UI | Static Navigator at `/` — tabs: Onboard config · Upload report · Processed files |
+| Parser | Config-driven streaming state machine (Java) |
+
+---
+
 ## 1. Problem statement
 
 IBM CMOD archives and serves exchange clearing reports. We replace that path with a **custom streaming splitter on GCP** that:

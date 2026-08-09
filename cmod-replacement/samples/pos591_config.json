@@ -1,0 +1,11 @@
+{
+  "reportId": "POS591",
+  "name": "Daily Trade and Position Register",
+  "description": "CME POS591 fixed-width clearing report — split by Firm metadata line.",
+  "headerPattern": "POS591",
+  "businessDatePattern": "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
+  "pagePattern": "PAGE:\\s*(\\d+)",
+  "firmMetadataPattern": "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
+  "dateFormat": "MM/dd/yyyy",
+  "enabled": true
+}

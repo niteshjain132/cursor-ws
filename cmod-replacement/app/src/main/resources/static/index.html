@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CMOD Replacement — Navigator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/app.css" />
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true"></div>
+    <header class="top">
+      <div class="brand-block">
+        <p class="brand">CMOD Replacement</p>
+        <p class="tagline">Stream · Split · Index</p>
+      </div>
+      <p class="env-chip">H2 in-memory · local splits</p>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="onboard" role="tab" aria-selected="true">
+        Onboard config
+      </button>
+      <button class="tab" data-tab="upload" role="tab" aria-selected="false">Upload report</button>
+      <button class="tab" data-tab="splits" role="tab" aria-selected="false">Processed files</button>
+    </nav>
+
+    <main>
+      <section id="panel-onboard" class="panel active" role="tabpanel">
+        <h1>Report onboarding</h1>
+        <p class="lede">
+          Upload a JSON configuration that teaches the parser how to recognize headers, dates, and
+          firm split boundaries.
+        </p>
+
+        <form id="config-form" class="stack">
+          <label class="file-drop">
+            <span>Drop or choose JSON config</span>
+            <input id="config-file" type="file" accept=".json,application/json" />
+          </label>
+          <label>
+            Or paste JSON
+            <textarea id="config-json" rows="16" spellcheck="false"></textarea>
+          </label>
+          <div class="actions">
+            <button type="button" id="load-sample-config" class="ghost">Load POS591 sample</button>
+            <button type="submit" class="primary">Save configuration</button>
+          </div>
+        </form>
+
+        <div id="config-status" class="status" hidden></div>
+
+        <h2>Onboarded reports</h2>
+        <div class="table-wrap">
+          <table id="configs-table">
+            <thead>
+              <tr>
+                <th>Report ID</th>
+                <th>Name</th>
+                <th>Enabled</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="panel-upload" class="panel" role="tabpanel" hidden>
+        <h1>Upload &amp; split</h1>
+        <p class="lede">
+          Choose an onboarded report type and upload a fixed-width text file. The streaming parser
+          splits by firm and indexes metadata in H2.
+        </p>
+
+        <form id="upload-form" class="stack">
+          <label>
+            Report configuration
+            <select id="upload-report-id" required></select>
+          </label>
+          <label class="file-drop">
+            <span>Drop or choose report file (.txt)</span>
+            <input id="upload-file" type="file" accept=".txt,.text,text/plain" required />
+          </label>
+          <div class="actions">
+            <button type="button" id="hint-sample" class="ghost">
+              Tip: use samples/pos591_multi_firm.txt
+            </button>
+            <button type="submit" class="primary">Ingest &amp; split</button>
+          </div>
+        </form>
+
+        <div id="upload-status" class="status" hidden></div>
+        <div id="upload-result" class="result" hidden></div>
+      </section>
+
+      <section id="panel-splits" class="panel" role="tabpanel" hidden>
+        <h1>Processed files</h1>
+        <p class="lede">Filter split firm reports indexed after ingest.</p>
+
+        <form id="filter-form" class="filters">
+          <label>
+            Report ID
+            <input id="filter-report-id" type="text" placeholder="POS591" />
+          </label>
+          <label>
+            Firm ID
+            <input id="filter-firm-id" type="text" placeholder="445" />
+          </label>
+          <label>
+            Exchange
+            <input id="filter-exchange" type="text" placeholder="CME" />
+          </label>
+          <label>
+            Business date
+            <input id="filter-business-date" type="date" />
+          </label>
+          <div class="actions filter-actions">
+            <button type="submit" class="primary">Apply filters</button>
+            <button type="button" id="clear-filters" class="ghost">Clear</button>
+          </div>
+        </form>
+
+        <div class="table-wrap">
+          <table id="splits-table">
+            <thead>
+              <tr>
+                <th>Report ID</th>
+                <th>Firm ID</th>
+                <th>Firm Name</th>
+                <th>Exchange</th>
+                <th>Business Date</th>
+                <th>Pages</th>
+                <th>Records</th>
+                <th>Download</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p id="splits-empty" class="muted" hidden>No processed files match these filters.</p>
+      </section>
+    </main>
+
+    <footer>
+      <span>Local demo storage under <code>data/splits</code></span>
+      <a href="/h2-console" target="_blank" rel="noopener">H2 console</a>
+    </footer>
+
+    <script src="/js/app.js"></script>
+  </body>
+</html>
