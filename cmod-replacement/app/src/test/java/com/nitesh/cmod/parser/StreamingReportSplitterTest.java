@@ -69,7 +69,7 @@ class StreamingReportSplitterTest {
 
   private static ReportConfigEntity pos591Config() {
     ReportConfigEntity config = new ReportConfigEntity();
-    config.setReportId("POS591");
+    config.setId(new com.nitesh.cmod.domain.ReportConfigId("POS591", "TEXT"));
     config.setHeaderPattern("POS591");
     config.setBusinessDatePattern("BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})");
     config.setPagePattern("PAGE:\\s*(\\d+)");

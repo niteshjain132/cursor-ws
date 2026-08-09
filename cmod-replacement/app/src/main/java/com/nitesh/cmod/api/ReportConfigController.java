@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -45,9 +46,17 @@ public class ReportConfigController {
     return reportConfigService.upsertFromJson(json);
   }
 
+  @DeleteMapping("/{reportId}/{format}")
+  public Map<String, String> delete(
+      @PathVariable String reportId, @PathVariable String format) {
+    reportConfigService.delete(reportId, format);
+    return Map.of("status", "deleted", "reportId", reportId, "format", format.toUpperCase());
+  }
+
+  /** Back-compat: require format query param so reportId alone is never ambiguous. */
   @DeleteMapping("/{reportId}")
-  public Map<String, String> delete(@PathVariable String reportId) {
-    reportConfigService.delete(reportId);
-    return Map.of("status", "deleted", "reportId", reportId);
+  public Map<String, String> deleteWithQuery(
+      @PathVariable String reportId, @RequestParam("format") String format) {
+    return delete(reportId, format);
   }
 }

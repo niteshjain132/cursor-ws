@@ -24,8 +24,10 @@ public class ReportIngestController {
 
   @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public IngestJobResponse upload(
-      @RequestParam("reportId") String reportId, @RequestPart("file") MultipartFile file) {
-    return reportIngestService.ingest(reportId, file);
+      @RequestParam("reportId") String reportId,
+      @RequestParam("format") String format,
+      @RequestPart("file") MultipartFile file) {
+    return reportIngestService.ingest(reportId, format, file);
   }
 
   @GetMapping("/{jobId}")

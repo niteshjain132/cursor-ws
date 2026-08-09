@@ -1,13 +1,13 @@
 {
   "reportId": "POS591",
-  "name": "Daily Trade and Position Register",
-  "description": "CME POS591 clearing report — TEXT/HTML/PDF (line state machine) and CSV (column split).",
+  "format": "CSV",
+  "name": "POS591 — CSV",
+  "description": "CME POS591 clearing report onboarded for CSV only.",
   "headerPattern": "POS591",
   "businessDatePattern": "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
   "pagePattern": "PAGE:\\s*(\\d+)",
   "firmMetadataPattern": "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
   "dateFormat": "MM/dd/yyyy",
-  "supportedFormats": ["TEXT", "HTML", "PDF", "CSV"],
   "csv": {
     "hasHeader": true,
     "delimiter": ",",

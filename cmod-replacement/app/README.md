@@ -16,21 +16,23 @@ H2 console: http://localhost:8080/h2-console
 
 ## UI tabs
 
-1. **Onboard config** — paste/upload JSON report definition (patterns + `supportedFormats` + optional `csv` mapping).
-2. **Upload report** — pick onboarded `reportId`, upload `.txt` / `.html` / `.pdf` / `.csv`.
+1. **Onboard config** — paste/upload JSON with a single `format` (`TEXT` \| `HTML` \| `PDF` \| `CSV`). Same `reportId` may exist once per format.
+2. **Upload report** — pick onboarded `reportId + format`, upload a matching file.
 3. **Processed files** — filter splits by report / firm / exchange / business date; download.
 
 ## API
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET/POST | `/api/configs` | List / upsert JSON config |
+| GET/POST | `/api/configs` | List / upsert JSON config (`format` required) |
 | POST | `/api/configs/upload` | Multipart JSON file onboard |
-| POST | `/api/ingest?reportId=` | Upload report + split |
+| POST | `/api/ingest?reportId=&format=` | Upload report + split (file must match format) |
 | GET | `/api/splits` | Filter processed files |
 | GET | `/api/splits/{id}/download` | Download split |
 
 ## Formats
+
+Each onboarded config binds to **exactly one** format:
 
 | Format | Handling |
 |--------|----------|

@@ -8,6 +8,8 @@ import com.nitesh.cmod.dto.ApiDtos.IngestJobResponse;
 import com.nitesh.cmod.dto.ApiDtos.SplitFileResponse;
 import com.nitesh.cmod.parser.ReportSplitRunner;
 import com.nitesh.cmod.parser.SplitResult;
+import com.nitesh.cmod.parser.format.ReportFormat;
+import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.repository.IngestJobRepository;
 import com.nitesh.cmod.repository.SplitFileRepository;
 import java.nio.file.Files;
@@ -43,15 +45,29 @@ public class ReportIngestService {
   }
 
   @Transactional
-  public IngestJobResponse ingest(String reportId, MultipartFile file) {
+  public IngestJobResponse ingest(String reportId, String format, MultipartFile file) {
     if (file == null || file.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report file is required");
     }
 
-    ReportConfigEntity config = reportConfigService.requireEnabled(reportId);
+    ReportConfigEntity config = reportConfigService.requireEnabled(reportId, format);
     String jobId = UUID.randomUUID().toString();
     String originalName =
-        file.getOriginalFilename() == null ? "upload.txt" : file.getOriginalFilename();
+        file.getOriginalFilename() == null ? "upload.bin" : file.getOriginalFilename();
+
+    ReportFormat detected = ReportFormatDetector.detect(originalName, file.getContentType());
+    ReportFormat expected = ReportFormat.parse(config.getFormat());
+    if (detected != expected) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "Uploaded file format "
+              + detected
+              + " does not match onboarded config format "
+              + expected
+              + " for reportId="
+              + reportId
+              + ". Onboard a separate config for each format.");
+    }
 
     IngestJobEntity job = new IngestJobEntity();
     job.setId(jobId);
@@ -74,11 +90,6 @@ public class ReportIngestService {
               storageProperties.splitsPath(),
               originalName,
               file.getContentType());
-
-      String formatNote =
-          com.nitesh.cmod.parser.format.ReportFormatDetector.detect(
-                  originalName, file.getContentType())
-              .name();
 
       for (SplitResult split : splits) {
         SplitFileEntity entity = new SplitFileEntity();
@@ -103,8 +114,10 @@ public class ReportIngestService {
       job.setStatus(IngestJobEntity.Status.COMPLETED);
       job.setSplitCount(splits.size());
       job.setMessage(
-          "Detected "
-              + formatNote
+          "Config "
+              + reportId
+              + "/"
+              + expected.name()
               + "; split into "
               + splits.size()
               + " firm report(s)");

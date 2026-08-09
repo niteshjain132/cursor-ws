@@ -49,15 +49,16 @@ public final class ReportSplitRunner {
       String contentType)
       throws Exception {
     String name = originalFilename != null ? originalFilename : sourceFile.getFileName().toString();
-    ReportFormat format = ReportFormatDetector.detect(name, contentType);
-    ReportFormatDetector.assertAllowed(format, config.getSupportedFormats());
+    ReportFormat detected = ReportFormatDetector.detect(name, contentType);
+    ReportFormat configured = ReportFormat.parse(config.getFormat());
+    ReportFormatDetector.assertMatchesConfig(detected, configured.name());
 
-    if (format == ReportFormat.CSV) {
+    if (configured == ReportFormat.CSV) {
       CsvMapping mapping = resolveCsvMapping(config);
       return CsvFirmSplitter.split(config, mapping, sourceFile, splitsRoot);
     }
 
-    return splitLineOriented(config, sourceFile, splitsRoot, format);
+    return splitLineOriented(config, sourceFile, splitsRoot, configured);
   }
 
   private static List<SplitResult> splitLineOriented(

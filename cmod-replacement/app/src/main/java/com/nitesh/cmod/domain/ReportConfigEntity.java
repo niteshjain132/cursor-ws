@@ -1,8 +1,8 @@
 package com.nitesh.cmod.domain;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
 import jakarta.persistence.Lob;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -12,15 +12,15 @@ import java.time.Instant;
 @Table(name = "report_configs")
 public class ReportConfigEntity {
 
-  @Id
-  private String reportId;
+  @EmbeddedId
+  private ReportConfigId id;
 
   private String name;
 
   @Column(length = 1024)
   private String description;
 
-  /** Regex that identifies a report header line (must match). */
+  /** Regex that identifies a report header line (must match). Used for TEXT/HTML/PDF. */
   @Column(nullable = false, length = 1024)
   private String headerPattern;
 
@@ -42,11 +42,7 @@ public class ReportConfigEntity {
   @Column(nullable = false)
   private String dateFormat = "MM/dd/yyyy";
 
-  /** Comma-separated formats: TEXT,HTML,PDF,CSV */
-  @Column(length = 128)
-  private String supportedFormats = "TEXT,HTML,PDF,CSV";
-
-  /** JSON blob for CSV column mapping. */
+  /** JSON blob for CSV column mapping (required when format=CSV). */
   @Lob
   @Column(columnDefinition = "CLOB")
   private String csvMappingJson;
@@ -69,12 +65,20 @@ public class ReportConfigEntity {
     updatedAt = now;
   }
 
-  public String getReportId() {
-    return reportId;
+  public ReportConfigId getId() {
+    return id;
   }
 
-  public void setReportId(String reportId) {
-    this.reportId = reportId;
+  public void setId(ReportConfigId id) {
+    this.id = id;
+  }
+
+  public String getReportId() {
+    return id == null ? null : id.getReportId();
+  }
+
+  public String getFormat() {
+    return id == null ? null : id.getFormat();
   }
 
   public String getName() {
@@ -131,14 +135,6 @@ public class ReportConfigEntity {
 
   public void setDateFormat(String dateFormat) {
     this.dateFormat = dateFormat;
-  }
-
-  public String getSupportedFormats() {
-    return supportedFormats;
-  }
-
-  public void setSupportedFormats(String supportedFormats) {
-    this.supportedFormats = supportedFormats;
   }
 
   public String getCsvMappingJson() {

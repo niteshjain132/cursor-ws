@@ -67,8 +67,8 @@
           <header class="panel-head">
             <h1>Report onboarding</h1>
             <p class="lede">
-              Define how the parser recognizes headers, dates, and firm boundaries. Save a JSON
-              config once, then reuse it for TXT, HTML, PDF, or CSV uploads.
+              Each configuration is for <strong>one format only</strong> (TEXT, HTML, PDF, or CSV).
+              The same report ID can exist once per format — never one config covering all formats.
             </p>
           </header>
 
@@ -83,6 +83,15 @@
               <textarea id="config-json" rows="16" spellcheck="false"></textarea>
             </label>
             <div class="actions">
+              <label class="inline-sample">
+                Sample format
+                <select id="sample-format">
+                  <option value="TEXT">TEXT</option>
+                  <option value="HTML">HTML</option>
+                  <option value="PDF">PDF</option>
+                  <option value="CSV">CSV</option>
+                </select>
+              </label>
               <button type="button" id="load-sample-config" class="btn ghost">
                 Load POS591 sample
               </button>
@@ -99,8 +108,8 @@
                 <thead>
                   <tr>
                     <th>Report ID</th>
+                    <th>Format</th>
                     <th>Name</th>
-                    <th>Formats</th>
                     <th>Enabled</th>
                     <th>Updated</th>
                   </tr>
@@ -115,8 +124,8 @@
           <header class="panel-head">
             <h1>Upload &amp; split</h1>
             <p class="lede">
-              Select an onboarded report type and upload a file. Supported formats:
-              <strong>TXT, HTML, PDF, CSV</strong>.
+              Choose an onboarded <strong>report ID + format</strong> pair, then upload a matching
+              file. A TEXT config will reject PDF/HTML/CSV uploads.
             </p>
           </header>
 

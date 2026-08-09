@@ -27,27 +27,16 @@ public final class ReportFormatDetector {
             + "). Supported: TEXT/TXT, HTML, PDF, CSV");
   }
 
-  public static void assertAllowed(ReportFormat format, String supportedFormatsCsv) {
-    if (supportedFormatsCsv == null || supportedFormatsCsv.isBlank()) {
-      return; // default: all allowed
-    }
-    boolean ok =
-        ArraysStream(supportedFormatsCsv)
-            .anyMatch(s -> s.equalsIgnoreCase(format.name()));
-    if (!ok) {
+  public static void assertMatchesConfig(ReportFormat detected, String configuredFormat) {
+    ReportFormat expected = ReportFormat.parse(configuredFormat);
+    if (detected != expected) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
-          "Format "
-              + format
-              + " is not enabled for this report config. Allowed: "
-              + supportedFormatsCsv);
+          "File format "
+              + detected
+              + " does not match config format "
+              + expected
+              + ". Each reportId+format pair must be onboarded separately.");
     }
-  }
-
-  private static java.util.stream.Stream<String> ArraysStream(String csv) {
-    return java.util.Arrays.stream(csv.split(","))
-        .map(String::trim)
-        .filter(s -> !s.isEmpty())
-        .map(s -> s.toUpperCase(Locale.ROOT));
   }
 }

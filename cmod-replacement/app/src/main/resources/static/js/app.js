@@ -1,27 +1,37 @@
-const SAMPLE_CONFIG = {
+const SAMPLE_BASE = {
   reportId: "POS591",
-  name: "Daily Trade and Position Register",
-  description:
-    "CME POS591 clearing report — TEXT/HTML/PDF (line state machine) and CSV (column split).",
   headerPattern: "POS591",
   businessDatePattern: "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
   pagePattern: "PAGE:\\s*(\\d+)",
   firmMetadataPattern:
     "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
   dateFormat: "MM/dd/yyyy",
-  supportedFormats: ["TEXT", "HTML", "PDF", "CSV"],
-  csv: {
-    hasHeader: true,
-    delimiter: ",",
-    firmIdColumn: "firm_id",
-    firmNameColumn: "firm_name",
-    exchangeColumn: "exchange",
-    businessDateColumn: "business_date",
-    profileColumn: "profile",
-    reportIdColumn: "report_id",
-  },
   enabled: true,
 };
+
+const CSV_MAPPING = {
+  hasHeader: true,
+  delimiter: ",",
+  firmIdColumn: "firm_id",
+  firmNameColumn: "firm_name",
+  exchangeColumn: "exchange",
+  businessDateColumn: "business_date",
+  profileColumn: "profile",
+  reportIdColumn: "report_id",
+};
+
+function sampleConfigFor(format) {
+  const cfg = {
+    ...SAMPLE_BASE,
+    format,
+    name: `POS591 — ${format}`,
+    description: `CME POS591 clearing report onboarded for ${format} only. Other formats need their own config.`,
+  };
+  if (format === "CSV") {
+    cfg.csv = { ...CSV_MAPPING };
+  }
+  return cfg;
+}
 
 /* Theme */
 const themeToggle = document.getElementById("theme-toggle");
@@ -104,17 +114,23 @@ async function refreshConfigs() {
   const configs = await api("/api/configs");
   const tbody = document.querySelector("#configs-table tbody");
   tbody.innerHTML = "";
-  configs.forEach((c) => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
+  configs
+    .slice()
+    .sort((a, b) => {
+      const r = String(a.reportId).localeCompare(String(b.reportId));
+      return r !== 0 ? r : String(a.format).localeCompare(String(b.format));
+    })
+    .forEach((c) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
       <td>${escapeHtml(c.reportId)}</td>
+      <td><span class="format-badge">${escapeHtml(c.format || "")}</span></td>
       <td>${escapeHtml(c.name || "")}</td>
-      <td>${escapeHtml((c.supportedFormats || []).join(", "))}</td>
       <td>${c.enabled ? "yes" : "no"}</td>
       <td>${c.updatedAt ? new Date(c.updatedAt).toLocaleString() : ""}</td>
     `;
-    tbody.appendChild(tr);
-  });
+      tbody.appendChild(tr);
+    });
 }
 
 async function populateReportSelect() {
@@ -123,16 +139,21 @@ async function populateReportSelect() {
   select.innerHTML = "";
   configs
     .filter((c) => c.enabled)
+    .sort((a, b) => {
+      const r = String(a.reportId).localeCompare(String(b.reportId));
+      return r !== 0 ? r : String(a.format).localeCompare(String(b.format));
+    })
     .forEach((c) => {
       const opt = document.createElement("option");
-      opt.value = c.reportId;
-      opt.textContent = `${c.reportId} — ${c.name || c.reportId}`;
+      opt.value = `${c.reportId}::${c.format}`;
+      opt.textContent = `${c.reportId} · ${c.format} — ${c.name || c.reportId}`;
       select.appendChild(opt);
     });
 }
 
 document.getElementById("load-sample-config").addEventListener("click", () => {
-  document.getElementById("config-json").value = JSON.stringify(SAMPLE_CONFIG, null, 2);
+  const format = document.getElementById("sample-format").value || "TEXT";
+  document.getElementById("config-json").value = JSON.stringify(sampleConfigFor(format), null, 2);
 });
 
 document.getElementById("config-file").addEventListener("change", async (e) => {
@@ -147,13 +168,25 @@ document.getElementById("config-form").addEventListener("submit", async (e) => {
   try {
     const raw = document.getElementById("config-json").value.trim();
     if (!raw) throw new Error("Paste or load a JSON configuration first");
-    JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!parsed.format) {
+      throw new Error("Config must include a single \"format\": TEXT | HTML | PDF | CSV");
+    }
+    if (Array.isArray(parsed.supportedFormats)) {
+      throw new Error(
+        "supportedFormats is no longer allowed. Use a single \"format\" field — one config per format."
+      );
+    }
     const saved = await api("/api/configs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: raw,
+      body: JSON.stringify(parsed),
     });
-    showStatus(status, `Saved configuration for ${saved.reportId}`, "ok");
+    showStatus(
+      status,
+      `Saved configuration for ${saved.reportId} / ${saved.format}`,
+      "ok"
+    );
     await refreshConfigs();
   } catch (err) {
     showStatus(status, err.message, "error");
@@ -166,15 +199,22 @@ document.getElementById("upload-form").addEventListener("submit", async (e) => {
   const result = document.getElementById("upload-result");
   result.hidden = true;
   try {
-    const reportId = document.getElementById("upload-report-id").value;
+    const selected = document.getElementById("upload-report-id").value;
+    if (!selected || !selected.includes("::")) {
+      throw new Error("Select an onboarded report ID + format");
+    }
+    const [reportId, format] = selected.split("::");
     const file = document.getElementById("upload-file").files?.[0];
     if (!file) throw new Error("Choose a report file to upload");
     const form = new FormData();
     form.append("file", file);
-    const job = await api(`/api/ingest?reportId=${encodeURIComponent(reportId)}`, {
-      method: "POST",
-      body: form,
-    });
+    const job = await api(
+      `/api/ingest?reportId=${encodeURIComponent(reportId)}&format=${encodeURIComponent(format)}`,
+      {
+        method: "POST",
+        body: form,
+      }
+    );
     showStatus(
       status,
       `Job ${job.status}: ${job.message || ""} (${job.splitCount} split file(s))`,
@@ -254,4 +294,4 @@ function escapeHtml(value) {
 }
 
 refreshConfigs().catch(console.error);
-document.getElementById("config-json").value = JSON.stringify(SAMPLE_CONFIG, null, 2);
+document.getElementById("config-json").value = JSON.stringify(sampleConfigFor("TEXT"), null, 2);

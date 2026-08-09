@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.nitesh.cmod.domain.ReportConfigEntity;
-import com.nitesh.cmod.dto.CsvMapping;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +24,7 @@ class MultiFormatSplitterTest {
   @Test
   void splitsHtmlSampleByFirm() throws Exception {
     Path html = findSample("pos591_multi_firm.html");
-    ReportConfigEntity config = pos591Config();
+    ReportConfigEntity config = pos591Config("HTML");
     List<SplitResult> splits =
         ReportSplitRunner.splitToDirectory(
             config, html, tempDir.resolve("splits-html"), html.getFileName().toString(), "text/html");
@@ -37,8 +36,7 @@ class MultiFormatSplitterTest {
   @Test
   void splitsCsvSampleByFirmColumn() throws Exception {
     Path csv = findSample("pos591_multi_firm.csv");
-    ReportConfigEntity config = pos591Config();
-    CsvMapping mapping = new CsvMapping();
+    ReportConfigEntity config = pos591Config("CSV");
     config.setCsvMappingJson(
         "{\"hasHeader\":true,\"delimiter\":\",\",\"firmIdColumn\":\"firm_id\",\"firmNameColumn\":\"firm_name\",\"exchangeColumn\":\"exchange\",\"businessDateColumn\":\"business_date\",\"profileColumn\":\"profile\"}");
     List<SplitResult> splits =
@@ -56,13 +54,30 @@ class MultiFormatSplitterTest {
   void splitsPdfExtractedTextByFirm() throws Exception {
     Path pdf = tempDir.resolve("pos591.pdf");
     writePdfFromText(pdf, Files.readString(findSample("pos591_multi_firm.txt")));
-    ReportConfigEntity config = pos591Config();
+    ReportConfigEntity config = pos591Config("PDF");
     List<SplitResult> splits =
         ReportSplitRunner.splitToDirectory(
             config, pdf, tempDir.resolve("splits-pdf"), "pos591.pdf", "application/pdf");
     assertEquals(2, splits.size());
     assertEquals("445", splits.get(0).getFirmId());
     assertEquals("912", splits.get(1).getFirmId());
+  }
+
+  @Test
+  void rejectsFormatMismatch() {
+    Path txt = findSample("pos591_multi_firm.txt");
+    ReportConfigEntity config = pos591Config("PDF");
+    Exception ex =
+        org.junit.jupiter.api.Assertions.assertThrows(
+            Exception.class,
+            () ->
+                ReportSplitRunner.splitToDirectory(
+                    config,
+                    txt,
+                    tempDir.resolve("splits-mismatch"),
+                    "pos591.txt",
+                    "text/plain"));
+    assertTrue(ex.getMessage().toLowerCase().contains("format") || ex.getCause() != null);
   }
 
   private static void writePdfFromText(Path pdf, String text) throws Exception {
@@ -104,16 +119,15 @@ class MultiFormatSplitterTest {
     throw new IllegalStateException("Missing sample: " + name);
   }
 
-  private static ReportConfigEntity pos591Config() {
+  private static ReportConfigEntity pos591Config(String format) {
     ReportConfigEntity config = new ReportConfigEntity();
-    config.setReportId("POS591");
+    config.setId(new com.nitesh.cmod.domain.ReportConfigId("POS591", format));
     config.setHeaderPattern("POS591");
     config.setBusinessDatePattern("BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})");
     config.setPagePattern("PAGE:\\s*(\\d+)");
     config.setFirmMetadataPattern(
         "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)");
     config.setDateFormat("MM/dd/yyyy");
-    config.setSupportedFormats("TEXT,HTML,PDF,CSV");
     return config;
   }
 }

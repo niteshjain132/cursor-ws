@@ -2,14 +2,16 @@ package com.nitesh.cmod.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotBlank;
-import java.util.ArrayList;
-import java.util.List;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ReportConfigRequest {
 
   @NotBlank
   private String reportId;
+
+  /** Exactly one format per config: TEXT, HTML, PDF, or CSV */
+  @NotBlank
+  private String format;
 
   private String name;
 
@@ -30,8 +32,6 @@ public class ReportConfigRequest {
 
   private String dateFormat = "MM/dd/yyyy";
 
-  private List<String> supportedFormats = new ArrayList<>(List.of("TEXT", "HTML", "PDF", "CSV"));
-
   private CsvMapping csv;
 
   private boolean enabled = true;
@@ -42,6 +42,14 @@ public class ReportConfigRequest {
 
   public void setReportId(String reportId) {
     this.reportId = reportId;
+  }
+
+  public String getFormat() {
+    return format;
+  }
+
+  public void setFormat(String format) {
+    this.format = format;
   }
 
   public String getName() {
@@ -98,14 +106,6 @@ public class ReportConfigRequest {
 
   public void setDateFormat(String dateFormat) {
     this.dateFormat = dateFormat;
-  }
-
-  public List<String> getSupportedFormats() {
-    return supportedFormats;
-  }
-
-  public void setSupportedFormats(List<String> supportedFormats) {
-    this.supportedFormats = supportedFormats;
   }
 
   public CsvMapping getCsv() {

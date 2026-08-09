@@ -2,6 +2,7 @@ package com.nitesh.cmod.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nitesh.cmod.domain.ReportConfigEntity;
+import com.nitesh.cmod.domain.ReportConfigId;
 import com.nitesh.cmod.dto.ApiDtos.ReportConfigResponse;
 import com.nitesh.cmod.dto.CsvMapping;
 import com.nitesh.cmod.dto.ReportConfigRequest;
@@ -9,11 +10,7 @@ import com.nitesh.cmod.parser.ReportSplitRunner;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.repository.ReportConfigRepository;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,22 +28,29 @@ public class ReportConfigService {
   }
 
   @Transactional(readOnly = true)
-  public List<ReportConfigResponse> list() {
+  public java.util.List<ReportConfigResponse> list() {
     return repository.findAll().stream().map(this::toResponse).toList();
   }
 
   @Transactional(readOnly = true)
-  public ReportConfigEntity requireEnabled(String reportId) {
+  public ReportConfigEntity requireEnabled(String reportId, String format) {
+    ReportFormat parsed = parseFormat(format);
     ReportConfigEntity entity =
         repository
-            .findById(reportId)
+            .findByIdReportIdIgnoreCaseAndIdFormatIgnoreCase(reportId, parsed.name())
             .orElseThrow(
                 () ->
                     new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Report config not found: " + reportId));
+                        HttpStatus.NOT_FOUND,
+                        "Report config not found for reportId="
+                            + reportId
+                            + " format="
+                            + parsed.name()
+                            + ". Each format must be onboarded separately."));
     if (!entity.isEnabled()) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Report config is disabled: " + reportId);
+          HttpStatus.BAD_REQUEST,
+          "Report config is disabled: " + reportId + " / " + parsed.name());
     }
     return entity;
   }
@@ -54,13 +58,19 @@ public class ReportConfigService {
   @Transactional
   public ReportConfigResponse upsert(ReportConfigRequest request) {
     validatePatterns(request);
-    validateFormats(request);
-    ReportConfigEntity entity =
-        repository.findById(request.getReportId()).orElseGet(ReportConfigEntity::new);
-    entity.setReportId(request.getReportId().trim());
+    ReportFormat format = parseFormat(request.getFormat());
+    if (format == ReportFormat.CSV && request.getCsv() == null) {
+      // allow defaults
+      request.setCsv(new CsvMapping());
+    }
+
+    ReportConfigId id =
+        new ReportConfigId(request.getReportId().trim(), format.name());
+    ReportConfigEntity entity = repository.findById(id).orElseGet(ReportConfigEntity::new);
+    entity.setId(id);
     entity.setName(
         request.getName() == null || request.getName().isBlank()
-            ? request.getReportId()
+            ? request.getReportId() + " (" + format.name() + ")"
             : request.getName().trim());
     entity.setDescription(request.getDescription());
     entity.setHeaderPattern(request.getHeaderPattern());
@@ -71,21 +81,23 @@ public class ReportConfigService {
         request.getDateFormat() == null || request.getDateFormat().isBlank()
             ? "MM/dd/yyyy"
             : request.getDateFormat());
-    entity.setSupportedFormats(joinFormats(request.getSupportedFormats()));
     entity.setEnabled(request.isEnabled());
     entity.setUpdatedAt(Instant.now());
 
     CsvMapping csv = request.getCsv() == null ? new CsvMapping() : request.getCsv();
     try {
       entity.setCsvMappingJson(objectMapper.writeValueAsString(csv));
+      // Normalize stored JSON to include format (not supportedFormats)
+      request.setFormat(format.name());
       entity.setRawJson(objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(request));
     } catch (Exception e) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Unable to serialize config: " + e.getMessage());
     }
 
-    // compile line-oriented patterns once to fail fast
-    ReportSplitRunner.compile(entity);
+    if (format != ReportFormat.CSV) {
+      ReportSplitRunner.compile(entity);
+    }
     return toResponse(repository.save(entity));
   }
 
@@ -103,46 +115,40 @@ public class ReportConfigService {
   }
 
   @Transactional
-  public void delete(String reportId) {
-    if (!repository.existsById(reportId)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report config not found: " + reportId);
+  public void delete(String reportId, String format) {
+    ReportFormat parsed = parseFormat(format);
+    ReportConfigId id = new ReportConfigId(reportId, parsed.name());
+    if (!repository.existsById(id)) {
+      throw new ResponseStatusException(
+          HttpStatus.NOT_FOUND, "Report config not found: " + id);
     }
-    repository.deleteById(reportId);
+    repository.deleteById(id);
   }
 
   private void validatePatterns(ReportConfigRequest request) {
     try {
-      Pattern.compile(request.getHeaderPattern());
-      Pattern.compile(request.getBusinessDatePattern());
-      Pattern.compile(request.getPagePattern());
-      Pattern.compile(request.getFirmMetadataPattern());
+      java.util.regex.Pattern.compile(request.getHeaderPattern());
+      java.util.regex.Pattern.compile(request.getBusinessDatePattern());
+      java.util.regex.Pattern.compile(request.getPagePattern());
+      java.util.regex.Pattern.compile(request.getFirmMetadataPattern());
     } catch (Exception e) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Invalid regex in config: " + e.getMessage());
     }
   }
 
-  private void validateFormats(ReportConfigRequest request) {
-    List<String> formats = request.getSupportedFormats();
-    if (formats == null || formats.isEmpty()) {
-      request.setSupportedFormats(List.of("TEXT", "HTML", "PDF", "CSV"));
-      return;
+  private ReportFormat parseFormat(String format) {
+    if (format == null || format.isBlank()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "format is required and must be exactly one of: TEXT, HTML, PDF, CSV");
     }
-    for (String f : formats) {
-      if (!ReportFormat.isKnown(f)) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "Unknown supported format: " + f);
-      }
+    try {
+      return ReportFormat.parse(format.trim().toUpperCase(Locale.ROOT));
+    } catch (Exception e) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Unknown format: " + format + ". Use TEXT, HTML, PDF, or CSV");
     }
-  }
-
-  private static String joinFormats(List<String> formats) {
-    if (formats == null || formats.isEmpty()) {
-      return "TEXT,HTML,PDF,CSV";
-    }
-    return formats.stream()
-        .map(s -> s.trim().toUpperCase(Locale.ROOT))
-        .collect(Collectors.joining(","));
   }
 
   private ReportConfigResponse toResponse(ReportConfigEntity e) {
@@ -154,15 +160,9 @@ public class ReportConfigService {
     } catch (Exception ignored) {
       csv = new CsvMapping();
     }
-    List<String> formats =
-        e.getSupportedFormats() == null || e.getSupportedFormats().isBlank()
-            ? List.of("TEXT", "HTML", "PDF", "CSV")
-            : Arrays.stream(e.getSupportedFormats().split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
     return new ReportConfigResponse(
         e.getReportId(),
+        e.getFormat(),
         e.getName(),
         e.getDescription(),
         e.getHeaderPattern(),
@@ -170,7 +170,6 @@ public class ReportConfigService {
         e.getPagePattern(),
         e.getFirmMetadataPattern(),
         e.getDateFormat(),
-        formats,
         csv,
         e.isEnabled(),
         e.getCreatedAt(),
