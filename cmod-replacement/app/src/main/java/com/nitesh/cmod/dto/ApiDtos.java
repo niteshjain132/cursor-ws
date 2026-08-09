@@ -68,6 +68,12 @@ public final class ApiDtos {
 
   public record NamedCount(String name, long count) {}
 
+  public record NamedBytes(String name, long bytes) {}
+
+  public record HourlyPoint(String hour, long jobs, long bytes) {}
+
+  public record SystemStatus(String name, String status, String detail) {}
+
   public record JobSummary(
       String id,
       String reportId,
@@ -76,7 +82,9 @@ public final class ApiDtos {
       int splitCount,
       String message,
       Instant startedAt,
-      Instant finishedAt) {}
+      Instant finishedAt,
+      Long sourceBytes,
+      Long durationMs) {}
 
   public record DashboardStats(
       long jobsTotal,
@@ -91,7 +99,14 @@ public final class ApiDtos {
       long configsEnabled,
       long splitsLast24h,
       long jobsLast24h,
+      long bytesProcessedTotal,
+      long avgLatencyMs,
+      boolean systemsOperational,
+      List<SystemStatus> systems,
       List<NamedCount> splitsByFormat,
       List<NamedCount> splitsByReport,
-      List<JobSummary> recentJobs) {}
+      List<NamedCount> engineMix,
+      List<HourlyPoint> volumeLast24h,
+      List<JobSummary> recentJobs,
+      List<JobSummary> recentFailures) {}
 }

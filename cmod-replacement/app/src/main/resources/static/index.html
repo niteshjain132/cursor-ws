@@ -11,6 +11,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/css/app.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script>
       (function () {
         try {
@@ -69,46 +70,98 @@
         <section id="panel-dashboard" class="panel active" role="tabpanel">
           <header class="panel-head panel-head-row">
             <div>
-              <h1>Dashboard</h1>
+              <h1>Operations dashboard</h1>
               <p class="lede">
-                Ingest health, processed firm files, and recent job activity.
+                Live ingest health — volume, latency, failures, and processing mix.
               </p>
             </div>
             <button type="button" id="refresh-dashboard" class="btn ghost">Refresh</button>
           </header>
 
-          <div id="dashboard-kpis" class="kpi-grid" aria-live="polite"></div>
+          <div class="ops-top-row">
+            <article class="ops-card ops-status" id="ops-systems">
+              <p class="ops-eyebrow">Platform status</p>
+              <p class="ops-status-title" id="ops-status-title">—</p>
+              <div class="ops-systems-list" id="ops-systems-list"></div>
+            </article>
 
-          <div class="dashboard-grid">
-            <section class="dash-panel">
-              <h2>Splits by format</h2>
-              <div id="dash-by-format" class="bar-list"></div>
-            </section>
-            <section class="dash-panel">
-              <h2>Top reports</h2>
-              <div id="dash-by-report" class="bar-list"></div>
-            </section>
+            <article class="ops-card ops-totals">
+              <p class="ops-eyebrow">Daily totals</p>
+              <p class="ops-hero-metric" id="ops-jobs-total">0</p>
+              <p class="ops-hero-label">Total reports received</p>
+              <div class="ops-mini-bars" id="ops-status-bars"></div>
+              <div class="ops-chart-slot">
+                <canvas id="chart-daily-bar" aria-label="Daily status bar chart"></canvas>
+              </div>
+            </article>
+
+            <article class="ops-card ops-volume">
+              <p class="ops-eyebrow">Processing volume</p>
+              <p class="ops-hero-metric" id="ops-volume-total">0 B</p>
+              <p class="ops-hero-label">Total processed data</p>
+              <div class="ops-chart-slot">
+                <canvas id="chart-volume-line" aria-label="Volume over 24 hours"></canvas>
+              </div>
+            </article>
+
+            <article class="ops-card ops-latency">
+              <p class="ops-eyebrow">Average latency</p>
+              <p class="ops-hero-metric" id="ops-latency">—</p>
+              <p class="ops-hero-label">Ingestion to indexed</p>
+              <div class="ops-latency-meta" id="ops-latency-meta"></div>
+            </article>
           </div>
 
-          <section class="dash-panel dash-panel-wide">
-            <h2>Recent ingest jobs</h2>
+          <section class="ops-card ops-failures">
+            <div class="ops-card-head">
+              <h2>Failure queue</h2>
+              <span class="ops-chip warn" id="ops-fail-count">0 failed</span>
+            </div>
             <div class="table-wrap">
-              <table id="dash-jobs-table">
+              <table id="dash-failures-table">
                 <thead>
                   <tr>
-                    <th>Status</th>
-                    <th>Report</th>
-                    <th>Source</th>
-                    <th>Splits</th>
-                    <th>Started</th>
-                    <th>Message</th>
+                    <th>Timestamp</th>
+                    <th>Report ID</th>
+                    <th>File name</th>
+                    <th>Error</th>
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody></tbody>
               </table>
             </div>
-            <p id="dash-jobs-empty" class="muted empty-state" hidden>No ingest jobs yet.</p>
+            <p id="dash-failures-empty" class="muted empty-state" hidden>No failures — looking good.</p>
           </section>
+
+          <div class="ops-bottom-row">
+            <article class="ops-card">
+              <div class="ops-card-head">
+                <h2>Processing mix</h2>
+                <span class="ops-chip" id="ops-splits-chip">0 files</span>
+              </div>
+              <div class="ops-chart-row">
+                <div class="ops-donut-wrap">
+                  <canvas id="chart-engine-donut" aria-label="Engine mix pie chart"></canvas>
+                </div>
+                <div class="ops-side-stats">
+                  <div class="ops-format-slot">
+                    <canvas id="chart-format-bar" aria-label="Format bar chart"></canvas>
+                  </div>
+                  <p class="ops-side-note" id="ops-pages-records"></p>
+                </div>
+              </div>
+            </article>
+
+            <article class="ops-card">
+              <div class="ops-card-head">
+                <h2>Live ingestion stream</h2>
+                <span class="ops-chip" id="ops-stream-chip">Last 10</span>
+              </div>
+              <ul class="ops-stream" id="ops-live-stream"></ul>
+              <p id="dash-jobs-empty" class="muted empty-state" hidden>No ingest jobs yet.</p>
+            </article>
+          </div>
         </section>
 
         <section id="panel-onboard" class="panel" role="tabpanel" hidden>

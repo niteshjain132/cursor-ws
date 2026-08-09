@@ -58,6 +58,9 @@ function setTheme(theme) {
 if (themeToggle) {
   themeToggle.addEventListener("click", () => {
     setTheme(getTheme() === "dark" ? "light" : "dark");
+    if (!document.getElementById("panel-dashboard")?.hidden) {
+      refreshDashboard().catch(console.error);
+    }
   });
   setTheme(getTheme());
 }
@@ -566,71 +569,319 @@ document.getElementById("preview-next")?.addEventListener("click", () => {
 });
 
 /* Dashboard */
+const dashCharts = { daily: null, volume: null, donut: null, format: null };
+
+function chartTextColor() {
+  return getComputedStyle(document.documentElement).getPropertyValue("--text-muted").trim()
+    || "#9db0b8";
+}
+
+function chartGridColor() {
+  return getTheme() === "dark" ? "rgba(255,255,255,0.08)" : "rgba(26,43,50,0.08)";
+}
+
+function destroyChart(key) {
+  if (dashCharts[key]) {
+    dashCharts[key].destroy();
+    dashCharts[key] = null;
+  }
+}
+
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n < 1024 ** 4) return `${(n / 1024 ** 3).toFixed(2)} GB`;
+  return `${(n / 1024 ** 4).toFixed(2)} TB`;
+}
+
+function formatLatency(ms) {
+  const n = Number(ms) || 0;
+  if (n < 1000) return `${n} ms`;
+  if (n < 60_000) return `${(n / 1000).toFixed(1)}s`;
+  const m = Math.floor(n / 60_000);
+  const s = Math.round((n % 60_000) / 1000);
+  return `${m}m ${s}s`;
+}
+
 async function refreshDashboard() {
   const stats = await api("/api/dashboard/stats");
-  const kpis = document.getElementById("dashboard-kpis");
-  kpis.innerHTML = [
-    kpi("Jobs total", stats.jobsTotal, ""),
-    kpi("Succeeded", stats.jobsCompleted, "ok"),
-    kpi("Failed", stats.jobsFailed, stats.jobsFailed > 0 ? "warn" : ""),
-    kpi("Running", stats.jobsRunning, ""),
-    kpi("Success rate", `${stats.successRate}%`, "ok"),
-    kpi("Processed files", stats.splitsTotal, ""),
-    kpi("Pages indexed", stats.pagesTotal, ""),
-    kpi("Records", stats.recordsTotal, ""),
-    kpi("Last 24h files", stats.splitsLast24h, ""),
-    kpi("Last 24h jobs", stats.jobsLast24h, ""),
-    kpi("Configs", `${stats.configsEnabled}/${stats.configsTotal}`, ""),
-  ].join("");
 
-  renderBarList("dash-by-format", stats.splitsByFormat || [], "format");
-  renderBarList("dash-by-report", stats.splitsByReport || [], "report");
+  const statusTitle = document.getElementById("ops-status-title");
+  statusTitle.textContent = stats.systemsOperational
+    ? "SYSTEMS OPERATIONAL"
+    : "SYSTEMS DEGRADED";
+  statusTitle.classList.toggle("is-down", !stats.systemsOperational);
 
-  const tbody = document.querySelector("#dash-jobs-table tbody");
-  const empty = document.getElementById("dash-jobs-empty");
+  const systemsList = document.getElementById("ops-systems-list");
+  systemsList.innerHTML = (stats.systems || [])
+    .map((s) => {
+      const cls =
+        s.status === "UP" ? "" : s.status === "STANDBY" ? "standby" : "down";
+      return `<div class="ops-system-row">
+        <div>
+          <span class="ops-system-name">${escapeHtml(s.name)}</span>
+          <span class="ops-system-detail">${escapeHtml(s.detail || "")}</span>
+        </div>
+        <span class="ops-dot ${cls}" title="${escapeHtml(s.status)}"></span>
+      </div>`;
+    })
+    .join("");
+
+  document.getElementById("ops-jobs-total").textContent = Number(
+    stats.jobsTotal || 0
+  ).toLocaleString();
+  document.getElementById("ops-status-bars").innerHTML = `
+    <span class="ops-pill-stat ok">${stats.jobsCompleted} PROCESSED</span>
+    <span class="ops-pill-stat warn">${stats.jobsRunning} PENDING</span>
+    <span class="ops-pill-stat fail">${stats.jobsFailed} FAILED</span>
+  `;
+
+  document.getElementById("ops-volume-total").textContent = formatBytes(
+    stats.bytesProcessedTotal
+  );
+  document.getElementById("ops-latency").textContent = formatLatency(
+    stats.avgLatencyMs
+  );
+  document.getElementById("ops-latency-meta").innerHTML = `
+    <div>Success rate <strong>${stats.successRate}%</strong></div>
+    <div>Last 24h jobs <strong>${stats.jobsLast24h}</strong> · files <strong>${stats.splitsLast24h}</strong></div>
+    <div>Configs <strong>${stats.configsEnabled}/${stats.configsTotal}</strong></div>
+  `;
+
+  document.getElementById("ops-fail-count").textContent =
+    `${stats.jobsFailed || 0} failed`;
+  document.getElementById("ops-splits-chip").textContent =
+    `${stats.splitsTotal || 0} files`;
+  document.getElementById("ops-pages-records").textContent =
+    `${stats.pagesTotal || 0} pages indexed · ${Number(stats.recordsTotal || 0).toLocaleString()} records`;
+
+  renderDailyBar(stats);
+  renderVolumeLine(stats);
+  renderEngineDonut(stats);
+  renderFormatBar(stats);
+  renderFailures(stats);
+  renderLiveStream(stats);
+}
+
+function renderDailyBar(stats) {
+  destroyChart("daily");
+  const ctx = document.getElementById("chart-daily-bar");
+  if (!ctx || typeof Chart === "undefined") return;
+  dashCharts.daily = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: ["Processed", "Pending", "Failed"],
+      datasets: [
+        {
+          data: [stats.jobsCompleted, stats.jobsRunning, stats.jobsFailed],
+          backgroundColor: ["#22c55e", "#eab308", "#ef4444"],
+          borderRadius: 6,
+          barThickness: 22,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: { color: chartTextColor(), font: { size: 10 } },
+          grid: { display: false },
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: chartTextColor(), precision: 0, font: { size: 10 } },
+          grid: { color: chartGridColor() },
+        },
+      },
+    },
+  });
+  ctx.style.height = "110px";
+}
+
+function renderVolumeLine(stats) {
+  destroyChart("volume");
+  const ctx = document.getElementById("chart-volume-line");
+  if (!ctx || typeof Chart === "undefined") return;
+  const points = stats.volumeLast24h || [];
+  dashCharts.volume = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: points.map((p) => p.hour),
+      datasets: [
+        {
+          data: points.map((p) => p.bytes),
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56, 189, 248, 0.18)",
+          fill: true,
+          tension: 0.35,
+          pointRadius: 0,
+          borderWidth: 2,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: {
+            color: chartTextColor(),
+            font: { size: 9 },
+            maxRotation: 0,
+            autoSkip: true,
+            maxTicksLimit: 6,
+          },
+          grid: { display: false },
+        },
+        y: {
+          beginAtZero: true,
+          ticks: {
+            color: chartTextColor(),
+            font: { size: 9 },
+            callback: (v) => formatBytes(v),
+          },
+          grid: { color: chartGridColor() },
+        },
+      },
+    },
+  });
+}
+
+function renderEngineDonut(stats) {
+  destroyChart("donut");
+  const ctx = document.getElementById("chart-engine-donut");
+  if (!ctx || typeof Chart === "undefined") return;
+  const mix = stats.engineMix || [];
+  dashCharts.donut = new Chart(ctx, {
+    type: "doughnut",
+    data: {
+      labels: mix.map((m) => m.name),
+      datasets: [
+        {
+          data: mix.map((m) => m.count),
+          backgroundColor: ["#14b8a6", "#38bdf8"],
+          borderWidth: 0,
+          hoverOffset: 4,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      cutout: "62%",
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: {
+            color: chartTextColor(),
+            boxWidth: 10,
+            font: { size: 11 },
+          },
+        },
+      },
+    },
+  });
+}
+
+function renderFormatBar(stats) {
+  destroyChart("format");
+  const ctx = document.getElementById("chart-format-bar");
+  if (!ctx || typeof Chart === "undefined") return;
+  const items = stats.splitsByFormat || [];
+  const colors = {
+    csv: "#22c55e",
+    text: "#14b8a6",
+    html: "#38bdf8",
+    pdf: "#0ea5e9",
+  };
+  dashCharts.format = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: items.map((i) => i.name),
+      datasets: [
+        {
+          data: items.map((i) => i.count),
+          backgroundColor: items.map(
+            (i) => colors[String(i.name).toLowerCase()] || "#2dd4bf"
+          ),
+          borderRadius: 6,
+          barThickness: 18,
+        },
+      ],
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          beginAtZero: true,
+          ticks: { color: chartTextColor(), precision: 0, font: { size: 10 } },
+          grid: { color: chartGridColor() },
+        },
+        y: {
+          ticks: { color: chartTextColor(), font: { size: 11 } },
+          grid: { display: false },
+        },
+      },
+    },
+  });
+}
+
+function renderFailures(stats) {
+  const tbody = document.querySelector("#dash-failures-table tbody");
+  const empty = document.getElementById("dash-failures-empty");
   tbody.innerHTML = "";
-  const jobs = stats.recentJobs || [];
-  empty.hidden = jobs.length > 0;
-  jobs.forEach((j) => {
+  const fails = stats.recentFailures || [];
+  empty.hidden = fails.length > 0;
+  fails.forEach((j) => {
     const tr = document.createElement("tr");
-    const statusClass =
-      j.status === "COMPLETED" ? "pill-ok" : j.status === "FAILED" ? "pill-warn" : "pill-muted";
     const msg = j.message || "";
-    const msgShort = msg.length > 72 ? msg.slice(0, 69) + "…" : msg;
+    const msgShort = msg.length > 64 ? msg.slice(0, 61) + "…" : msg;
     tr.innerHTML = `
-      <td><span class="status-pill ${statusClass}">${escapeHtml(j.status || "")}</span></td>
+      <td>${j.finishedAt ? new Date(j.finishedAt).toLocaleString() : ""}</td>
       <td>${escapeHtml(j.reportId || "")}</td>
-      <td><code title="${escapeHtml(j.sourceFileName || "")}">${escapeHtml(j.sourceFileName || "")}</code></td>
-      <td>${j.splitCount ?? 0}</td>
-      <td>${j.startedAt ? new Date(j.startedAt).toLocaleString() : ""}</td>
+      <td><code>${escapeHtml(j.sourceFileName || "")}</code></td>
       <td title="${escapeHtml(msg)}">${escapeHtml(msgShort)}</td>
+      <td><span class="status-pill pill-warn">FAILED</span></td>
     `;
     tbody.appendChild(tr);
   });
 }
 
-function kpi(label, value, tone) {
-  return `<article class="kpi ${tone}">
-    <p class="kpi-label">${escapeHtml(label)}</p>
-    <p class="kpi-value">${escapeHtml(String(value))}</p>
-  </article>`;
-}
-
-function renderBarList(elementId, items, kind) {
-  const el = document.getElementById(elementId);
-  if (!items.length) {
-    el.innerHTML = `<p class="muted">No ${kind} data yet.</p>`;
-    return;
-  }
-  const max = Math.max(...items.map((i) => i.count), 1);
-  el.innerHTML = items
-    .map(
-      (i) => `<div class="bar-row">
-        <span class="bar-name">${escapeHtml(i.name)}</span>
-        <span class="bar-track"><span class="bar-fill" style="width:${(i.count / max) * 100}%"></span></span>
-        <span class="bar-count">${i.count}</span>
-      </div>`
-    )
+function renderLiveStream(stats) {
+  const list = document.getElementById("ops-live-stream");
+  const empty = document.getElementById("dash-jobs-empty");
+  const jobs = stats.recentJobs || [];
+  empty.hidden = jobs.length > 0;
+  list.innerHTML = jobs
+    .map((j) => {
+      const prog =
+        j.status === "COMPLETED" ? "" : j.status === "FAILED" ? "fail" : "run";
+      const time = j.startedAt
+        ? new Date(j.startedAt).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          })
+        : "";
+      return `<li class="ops-stream-item">
+        <span class="ops-stream-time">${escapeHtml(time)}</span>
+        <div class="ops-stream-main">
+          <p class="ops-stream-title">${escapeHtml(j.reportId || "—")} · ${escapeHtml(j.sourceFileName || "")}</p>
+          <p class="ops-stream-sub">${escapeHtml(j.status || "")}${j.splitCount ? ` · ${j.splitCount} split(s)` : ""}${j.durationMs != null ? ` · ${formatLatency(j.durationMs)}` : ""}</p>
+        </div>
+        <div class="ops-stream-right">
+          <span class="ops-stream-size">${formatBytes(j.sourceBytes || 0)}</span>
+          <div class="ops-progress ${prog}"><span></span></div>
+        </div>
+      </li>`;
+    })
     .join("");
 }
 

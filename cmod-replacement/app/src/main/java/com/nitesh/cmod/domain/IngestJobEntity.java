@@ -37,6 +37,9 @@ public class IngestJobEntity {
   private Instant startedAt;
   private Instant finishedAt;
 
+  /** Uploaded source object size in bytes (for volume widgets). */
+  private Long sourceBytes;
+
   @PrePersist
   void onCreate() {
     if (startedAt == null) {
@@ -106,5 +109,13 @@ public class IngestJobEntity {
 
   public void setFinishedAt(Instant finishedAt) {
     this.finishedAt = finishedAt;
+  }
+
+  public Long getSourceBytes() {
+    return sourceBytes;
+  }
+
+  public void setSourceBytes(Long sourceBytes) {
+    this.sourceBytes = sourceBytes;
   }
 }
