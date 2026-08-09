@@ -267,7 +267,21 @@ Object key pattern for line-oriented formats (includes format so TEXT/HTML/PDF r
 gs://{bucket}/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.txt
 ```
 
-CSV keys follow `outputSplitFilenamePattern` (default `{reportId}.[firm_id].yyyyMMdd.csv` → e.g. `pos591.445.20260605.csv`).
+CSV keys follow `outputSplitFilenamePattern` (default
+`{reportId}/{yyyy}/{MM}/{dd}/split/{reportId}.[firm_id].yyyyMMdd`).
+
+### Landing `.ready` files (preferred)
+
+```text
+{reportId}.{exchange}.{yyyyMMdd}.ready
+→ gs://{bucket}/{reportIdLower}/{yyyy}/{MM}/{dd}/{leaf}
+```
+
+Claim: `.ready` → `.processing` → `.done` / `.failed`. reportId from filename; format from the
+single enabled onboarded config. See [`docs/GCS_LAYOUT.md`](docs/GCS_LAYOUT.md).
+
+External download without search: `POST /api/gcs/resolve` / `POST /api/gcs/download` with
+`{ reportId, businessDate, filename }`.
 
 ---
 
