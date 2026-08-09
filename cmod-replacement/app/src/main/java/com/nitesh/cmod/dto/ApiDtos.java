@@ -18,7 +18,8 @@ public final class ApiDtos {
       String pagePattern,
       String firmMetadataPattern,
       String dateFormat,
-      CsvMapping csv,
+      String splitColumnName,
+      String outputSplitFilenamePattern,
       boolean enabled,
       Instant createdAt,
       Instant updatedAt) {}
@@ -26,6 +27,7 @@ public final class ApiDtos {
   public record SplitFileResponse(
       String id,
       String reportId,
+      String sourceFormat,
       LocalDate businessDate,
       String exchange,
       String firmId,

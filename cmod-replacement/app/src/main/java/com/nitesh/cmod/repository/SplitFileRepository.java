@@ -15,6 +15,7 @@ public interface SplitFileRepository extends JpaRepository<SplitFileEntity, Stri
       WHERE (:reportId IS NULL OR :reportId = '' OR LOWER(s.reportId) = LOWER(:reportId))
         AND (:firmId IS NULL OR :firmId = '' OR s.firmId = :firmId)
         AND (:exchange IS NULL OR :exchange = '' OR LOWER(s.exchange) = LOWER(:exchange))
+        AND (:sourceFormat IS NULL OR :sourceFormat = '' OR UPPER(s.sourceFormat) = UPPER(:sourceFormat))
         AND (:businessDate IS NULL OR s.businessDate = :businessDate)
       ORDER BY s.createdAt DESC
       """)
@@ -22,5 +23,6 @@ public interface SplitFileRepository extends JpaRepository<SplitFileEntity, Stri
       @Param("reportId") String reportId,
       @Param("firmId") String firmId,
       @Param("exchange") String exchange,
+      @Param("sourceFormat") String sourceFormat,
       @Param("businessDate") LocalDate businessDate);
 }

@@ -19,7 +19,8 @@ class StreamingReportSplitterTest {
     Path sample = findSample();
     ReportConfigEntity config = pos591Config();
     Path splitsRoot = tempDir.resolve("splits");
-    List<SplitResult> splits = ReportSplitRunner.splitToDirectory(config, sample, splitsRoot);
+    List<SplitResult> splits =
+        TestSplitters.runner().splitToDirectory(config, sample, splitsRoot, null, null);
 
     assertEquals(2, splits.size());
     assertEquals("445", splits.get(0).getFirmId());

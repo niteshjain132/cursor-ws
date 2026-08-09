@@ -4,6 +4,7 @@ import com.nitesh.cmod.dto.ApiDtos.SplitFileResponse;
 import com.nitesh.cmod.service.SplitFileService;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.springframework.core.io.Resource;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
@@ -29,14 +30,22 @@ public class SplitFileController {
       @RequestParam(required = false) String reportId,
       @RequestParam(required = false) String firmId,
       @RequestParam(required = false) String exchange,
+      @RequestParam(required = false) String format,
+      @RequestParam(required = false) String sourceFormat,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate businessDate) {
-    return splitFileService.search(reportId, firmId, exchange, businessDate);
+    String fmt = sourceFormat != null && !sourceFormat.isBlank() ? sourceFormat : format;
+    return splitFileService.search(reportId, firmId, exchange, fmt, businessDate);
   }
 
   @GetMapping("/{id}")
   public SplitFileResponse get(@PathVariable String id) {
     return splitFileService.get(id);
+  }
+
+  @GetMapping("/{id}/gcs-uri")
+  public Map<String, String> gcsUri(@PathVariable String id) {
+    return Map.of("gcsPath", splitFileService.gcsUriFor(id));
   }
 
   @GetMapping("/{id}/download")
@@ -45,6 +54,7 @@ public class SplitFileController {
     String filename = splitFileService.downloadFileName(id);
     return ResponseEntity.ok()
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+        .header("X-GCS-URI", splitFileService.gcsUriFor(id))
         .contentType(splitFileService.mediaTypeFor(id))
         .body(resource);
   }
@@ -52,6 +62,9 @@ public class SplitFileController {
   @GetMapping("/{id}/preview")
   public ResponseEntity<Resource> preview(@PathVariable String id) {
     Resource resource = splitFileService.loadContent(id);
-    return ResponseEntity.ok().contentType(splitFileService.mediaTypeFor(id)).body(resource);
+    return ResponseEntity.ok()
+        .header("X-GCS-URI", splitFileService.gcsUriFor(id))
+        .contentType(splitFileService.mediaTypeFor(id))
+        .body(resource);
   }
 }

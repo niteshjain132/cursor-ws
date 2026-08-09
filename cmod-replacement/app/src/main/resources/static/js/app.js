@@ -9,28 +9,25 @@ const SAMPLE_BASE = {
   enabled: true,
 };
 
-const CSV_MAPPING = {
-  hasHeader: true,
-  delimiter: ",",
-  firmIdColumn: "firm_id",
-  firmNameColumn: "firm_name",
-  exchangeColumn: "exchange",
-  businessDateColumn: "business_date",
-  profileColumn: "profile",
-  reportIdColumn: "report_id",
-};
-
 function sampleConfigFor(format) {
-  const cfg = {
+  if (format === "CSV") {
+    return {
+      reportId: "POS591",
+      format: "CSV",
+      name: "POS591 — CSV",
+      description:
+        "CME POS591 clearing report onboarded for CSV only. Split by firm_id column.",
+      splitColumnName: "firm_id",
+      outputSplitFilenamePattern: "pos591.[firm_id].yyyyMMdd.csv",
+      enabled: true,
+    };
+  }
+  return {
     ...SAMPLE_BASE,
     format,
     name: `POS591 — ${format}`,
     description: `CME POS591 clearing report onboarded for ${format} only. Other formats need their own config.`,
   };
-  if (format === "CSV") {
-    cfg.csv = { ...CSV_MAPPING };
-  }
-  return cfg;
 }
 
 /* Theme */
@@ -247,6 +244,7 @@ document.getElementById("filter-form").addEventListener("submit", async (e) => {
 
 document.getElementById("clear-filters").addEventListener("click", async () => {
   document.getElementById("filter-report-id").value = "";
+  document.getElementById("filter-format").value = "";
   document.getElementById("filter-firm-id").value = "";
   document.getElementById("filter-exchange").value = "";
   document.getElementById("filter-business-date").value = "";
@@ -256,10 +254,12 @@ document.getElementById("clear-filters").addEventListener("click", async () => {
 async function refreshSplits() {
   const params = new URLSearchParams();
   const reportId = document.getElementById("filter-report-id").value.trim();
+  const format = document.getElementById("filter-format").value.trim();
   const firmId = document.getElementById("filter-firm-id").value.trim();
   const exchange = document.getElementById("filter-exchange").value.trim();
   const businessDate = document.getElementById("filter-business-date").value;
   if (reportId) params.set("reportId", reportId);
+  if (format) params.set("format", format);
   if (firmId) params.set("firmId", firmId);
   if (exchange) params.set("exchange", exchange);
   if (businessDate) params.set("businessDate", businessDate);
@@ -271,18 +271,37 @@ async function refreshSplits() {
   empty.hidden = splits.length > 0;
   splits.forEach((s) => {
     const tr = document.createElement("tr");
+    const gcs = s.gcsPath || "";
+    const gcsShort = gcs.length > 48 ? gcs.slice(0, 45) + "…" : gcs;
+    const formatLabel = displayFormat(s.sourceFormat, s.gcsPath, s.sourceFileName);
     tr.innerHTML = `
       <td>${escapeHtml(s.reportId)}</td>
+      <td><span class="format-badge">${escapeHtml(formatLabel)}</span></td>
       <td>${escapeHtml(s.firmId || "")}</td>
       <td>${escapeHtml(s.firmName || "")}</td>
       <td>${escapeHtml(s.exchange || "")}</td>
       <td>${escapeHtml(s.businessDate || "")}</td>
       <td>${s.pageCount ?? ""}</td>
       <td>${s.recordCount ?? ""}</td>
+      <td><code title="${escapeHtml(gcs)}">${escapeHtml(gcsShort)}</code></td>
       <td><a href="/api/splits/${encodeURIComponent(s.id)}/download">Download</a></td>
     `;
     tbody.appendChild(tr);
   });
+}
+
+function displayFormat(sourceFormat, gcsPath, sourceFileName) {
+  const raw = (sourceFormat || "").trim().toUpperCase();
+  if (raw === "TEXT" || raw === "TXT") return "text";
+  if (raw === "HTML" || raw === "HTM") return "html";
+  if (raw === "PDF") return "pdf";
+  if (raw === "CSV") return "csv";
+  const path = `${gcsPath || ""} ${sourceFileName || ""}`.toLowerCase();
+  if (path.includes(".html") || path.includes("/html/")) return "html";
+  if (path.includes(".pdf") || path.includes("/pdf/")) return "pdf";
+  if (path.includes(".csv") || path.includes("/csv/")) return "csv";
+  if (path.includes(".txt") || path.includes("/text/")) return "text";
+  return "text";
 }
 
 function escapeHtml(value) {

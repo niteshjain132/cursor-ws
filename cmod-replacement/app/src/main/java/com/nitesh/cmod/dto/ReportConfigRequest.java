@@ -1,5 +1,6 @@
 package com.nitesh.cmod.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotBlank;
 
@@ -17,22 +18,31 @@ public class ReportConfigRequest {
 
   private String description;
 
-  @NotBlank
+  /** Required for TEXT / HTML / PDF. Ignored for CSV. */
   private String headerPattern;
 
-  @NotBlank
+  /** Required for TEXT / HTML / PDF. Ignored for CSV. */
   private String businessDatePattern;
 
-  @NotBlank
+  /** Required for TEXT / HTML / PDF. Ignored for CSV. */
   private String pagePattern;
 
-  /** Groups: 1=exchange, 2=firmId, 3=firmName, 4=profile */
-  @NotBlank
+  /** Groups: 1=exchange, 2=firmId, 3=firmName, 4=profile. Required for TEXT/HTML/PDF. */
   private String firmMetadataPattern;
 
   private String dateFormat = "MM/dd/yyyy";
 
-  private CsvMapping csv;
+  /** Required for CSV: column used to split the file into one output per distinct value. */
+  @JsonAlias("split_column_name")
+  private String splitColumnName;
+
+  /**
+   * Optional for CSV. Example: {@code pos591.[firm_id].yyyyMMdd.csv} → {@code
+   * pos591.445.20260605.csv}. Placeholders: {@code [firm_id]}, {@code yyyyMMdd}, {@code
+   * {reportId}}.
+   */
+  @JsonAlias("output_split_filename_pattern")
+  private String outputSplitFilenamePattern;
 
   private boolean enabled = true;
 
@@ -108,12 +118,20 @@ public class ReportConfigRequest {
     this.dateFormat = dateFormat;
   }
 
-  public CsvMapping getCsv() {
-    return csv;
+  public String getSplitColumnName() {
+    return splitColumnName;
   }
 
-  public void setCsv(CsvMapping csv) {
-    this.csv = csv;
+  public void setSplitColumnName(String splitColumnName) {
+    this.splitColumnName = splitColumnName;
+  }
+
+  public String getOutputSplitFilenamePattern() {
+    return outputSplitFilenamePattern;
+  }
+
+  public void setOutputSplitFilenamePattern(String outputSplitFilenamePattern) {
+    this.outputSplitFilenamePattern = outputSplitFilenamePattern;
   }
 
   public boolean isEnabled() {
