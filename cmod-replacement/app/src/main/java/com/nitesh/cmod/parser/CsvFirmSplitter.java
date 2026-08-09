@@ -18,8 +18,11 @@ import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.csv.CSVRecord;
 
 /**
- * Splits a CSV by a single configured column ({@code splitColumnName}) into one file per distinct
- * value, using {@code outputSplitFilenamePattern} for object keys.
+ * Splits a CSV by a single configured column ({@code splitColumnName}).
+ *
+ * <p>{@code outputSplitFilenamePattern} names the leaf file only. The GCS directory is always
+ * {@code {reportId}/{yyyy}/{MM}/{dd}/split/} using the report's business date (from the landing
+ * filename).
  */
 public final class CsvFirmSplitter {
 
@@ -68,7 +71,7 @@ public final class CsvFirmSplitter {
         SplitBucket bucket = buckets.get(splitValue);
         if (bucket == null) {
           int subId = subIds.merge(splitValue, 1, Integer::sum);
-          String relative =
+          String leaf =
               SplitFilenamePattern.render(
                   filenamePattern,
                   config.getReportId(),
@@ -77,6 +80,9 @@ public final class CsvFirmSplitter {
                   splitValue,
                   date,
                   subId);
+          String relative =
+              com.nitesh.cmod.storage.GcsPathBuilder.splitObjectKey(
+                  config.getReportId(), date, leaf);
           Path out = splitsRoot.resolve(relative);
           Files.createDirectories(out.getParent());
           CSVPrinter printer =

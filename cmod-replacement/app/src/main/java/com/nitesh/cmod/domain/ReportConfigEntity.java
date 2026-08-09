@@ -47,7 +47,8 @@ public class ReportConfigEntity {
   private String splitColumnName;
 
   /**
-   * CSV: output filename pattern, e.g. {@code pos591.[firm_id].yyyyMMdd.csv}.
+   * CSV: leaf output filename pattern only (no directories), e.g. {@code
+   * {reportId}.[firm_id].yyyyMMdd}. Storage path is built from the report filename date.
    */
   @Column(length = 1024)
   private String outputSplitFilenamePattern;

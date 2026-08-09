@@ -27,7 +27,8 @@ class GcsPathBuilderTest {
   void buildsSplitKey() {
     assertEquals(
         "nite001/2026/08/09/split/nite001.222.20260809",
-        GcsPathBuilder.splitObjectKey("NITE001", LocalDate.of(2026, 8, 9), "222"));
+        GcsPathBuilder.splitObjectKey(
+            "NITE001", LocalDate.of(2026, 8, 9), "nite001.222.20260809"));
   }
 
   @Test

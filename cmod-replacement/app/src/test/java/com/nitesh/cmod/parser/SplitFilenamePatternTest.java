@@ -33,7 +33,22 @@ class SplitFilenamePatternTest {
             "912",
             LocalDate.of(2026, 8, 9),
             1);
-    assertEquals("pos591/2026/08/09/split/pos591.912.20260809", out);
+    assertEquals("pos591.912.20260809", out);
+  }
+
+  @Test
+  void rejectsDirectoryInPattern() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            SplitFilenamePattern.render(
+                "{reportId}/{yyyy}/{MM}/{dd}/split/{reportId}.[firm_id].yyyyMMdd",
+                "POS591",
+                "CSV",
+                "firm_id",
+                "445",
+                LocalDate.of(2026, 6, 5),
+                1));
   }
 
   @Test

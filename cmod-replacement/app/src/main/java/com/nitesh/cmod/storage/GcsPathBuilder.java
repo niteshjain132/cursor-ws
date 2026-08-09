@@ -6,18 +6,15 @@ import java.util.Locale;
 /**
  * Deterministic GCS object-key helpers.
  *
- * <p>Landing / source layout (no recursive search needed):
+ * <p>Directory layout is always derived from reportId + date in the report filename (never from
+ * {@code outputSplitFilenamePattern}):
  *
  * <pre>
  *   {reportIdLower}/{yyyy}/{MM}/{dd}/{REPORTID}.{EXCHANGE}.{yyyyMMdd}.ready
- *   e.g. nite001/2026/08/09/NITE001.NASDAQ.20260809.ready
+ *   {reportIdLower}/{yyyy}/{MM}/{dd}/split/{outputFileName}
  * </pre>
  *
- * <p>Split outputs live under the same date folder:
- *
- * <pre>
- *   {reportIdLower}/{yyyy}/{MM}/{dd}/split/{reportIdLower}.{splitValue}.{yyyyMMdd}
- * </pre>
+ * <p>{@code outputSplitFilenamePattern} only supplies the leaf under {@code split/}.
  */
 public final class GcsPathBuilder {
 
@@ -41,19 +38,21 @@ public final class GcsPathBuilder {
     return reportFolder(reportId) + "/" + dateFolder(businessDate) + "/" + leafName.trim();
   }
 
-  /** Object key for a firm/split output (extensionless). */
+  /**
+   * Object key for a firm/split output. Directory comes from report date; {@code outputFileName} is
+   * the leaf only (from {@code outputSplitFilenamePattern}).
+   */
   public static String splitObjectKey(
-      String reportId, LocalDate businessDate, String splitValue) {
-    String report = reportFolder(reportId);
-    String value = sanitize(splitValue).toLowerCase(Locale.ROOT);
-    String ymd =
-        String.format(
-            Locale.ROOT,
-            "%04d%02d%02d",
-            businessDate.getYear(),
-            businessDate.getMonthValue(),
-            businessDate.getDayOfMonth());
-    return report + "/" + dateFolder(businessDate) + "/split/" + report + "." + value + "." + ymd;
+      String reportId, LocalDate businessDate, String outputFileName) {
+    String leaf = outputFileName == null ? "unknown" : outputFileName.trim().replace('\\', '/');
+    int slash = leaf.lastIndexOf('/');
+    if (slash >= 0) {
+      leaf = leaf.substring(slash + 1);
+    }
+    if (leaf.isBlank()) {
+      leaf = "unknown";
+    }
+    return reportFolder(reportId) + "/" + dateFolder(businessDate) + "/split/" + leaf;
   }
 
   public static String toGcsUri(String bucket, String objectKey) {

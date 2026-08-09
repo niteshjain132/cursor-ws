@@ -35,12 +35,15 @@ gs://cmod-demo-bucket/nite001/2026/08/09/NITE001.NASDAQ.20260809.ready
 
 ## Split outputs
 
-Same date folder, under `split/`:
+Directory is always from reportId + date in the report filename (not from
+`outputSplitFilenamePattern`):
 
 ```text
-{reportIdLower}/{yyyy}/{MM}/{dd}/split/{reportIdLower}.{splitValue}.{yyyyMMdd}
-nite001/2026/08/09/split/nite001.222.20260809
+{reportIdLower}/{yyyy}/{MM}/{dd}/split/{outputFileName}
+nite001/2026/08/09/split/nite001.445.20260809
 ```
+
+`outputSplitFilenamePattern` is the **leaf only**, e.g. `{reportId}.[firm_id].yyyyMMdd`.
 
 ## External download (compose URI from body)
 

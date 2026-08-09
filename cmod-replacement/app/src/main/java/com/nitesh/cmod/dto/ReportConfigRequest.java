@@ -37,9 +37,9 @@ public class ReportConfigRequest {
   private String splitColumnName;
 
   /**
-   * Optional for CSV. Example: {@code pos591.[firm_id].yyyyMMdd.csv} → {@code
-   * pos591.445.20260605.csv}. Placeholders: {@code [firm_id]}, {@code yyyyMMdd}, {@code
-   * {reportId}}.
+   * Optional for CSV. **Filename only** (no directories). Example: {@code
+   * {reportId}.[firm_id].yyyyMMdd} → {@code nite001.445.20260809}. GCS folder is derived from the
+   * date in the report filename.
    */
   @JsonAlias("output_split_filename_pattern")
   private String outputSplitFilenamePattern;

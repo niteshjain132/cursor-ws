@@ -212,31 +212,37 @@ CSV does **not** use line-oriented regex patterns. A CSV config only needs:
 | `format` | yes | Must be `CSV` |
 | `name` | no | Display name |
 | `splitColumnName` | yes | Column whose distinct values drive the split (`split_column_name` alias accepted) |
-| `outputSplitFilenamePattern` | no | Filename pattern, e.g. `pos591.[firm_id].yyyyMMdd.csv` (`output_split_filename_pattern` alias accepted) |
+| `outputSplitFilenamePattern` | no | **Filename only** (no directories), e.g. `{reportId}.[firm_id].yyyyMMdd`. Storage path is derived from the date in the report filename. |
 | `enabled` | no | Default `true` |
 
-Default filename pattern:
+Default leaf filename:
 
 ```text
-{reportId}.[firm_id].yyyyMMdd.csv
+{reportId}.[firm_id].yyyyMMdd
 ```
 
-Example → `pos591.445.20260605.csv`
+Stored as:
 
-Placeholders:
+```text
+gs://{bucket}/{reportId}/{yyyy}/{MM}/{dd}/split/{reportId}.{firmId}.{yyyyMMdd}
+```
+
+(directory from report date; leaf from `outputSplitFilenamePattern`)
+
+Placeholders in the leaf pattern:
 - `[firm_id]` (or `[{splitColumnName}]`) — split column value
-- `yyyyMMdd` — compact date (`yyyy-MM-dd` also supported)
+- `yyyyMMdd` — compact date
 - `{reportId}` — report id, lowercased
 
 Example config:
 
 ```json
 {
-  "reportId": "POS591",
+  "reportId": "NITE001",
   "format": "CSV",
-  "name": "POS591 — CSV",
+  "name": "NITE001 — CSV",
   "splitColumnName": "firm_id",
-  "outputSplitFilenamePattern": "pos591.[firm_id].yyyyMMdd.csv",
+  "outputSplitFilenamePattern": "{reportId}.[firm_id].yyyyMMdd",
   "enabled": true
 }
 ```
@@ -267,8 +273,8 @@ Object key pattern for line-oriented formats (includes format so TEXT/HTML/PDF r
 gs://{bucket}/{reportId}/{format}/{yyyy}/{mm}/{dd}/firm_{firmId}/{subId}.txt
 ```
 
-CSV keys follow `outputSplitFilenamePattern` (default
-`{reportId}/{yyyy}/{MM}/{dd}/split/{reportId}.[firm_id].yyyyMMdd`).
+CSV split leaf names come from `outputSplitFilenamePattern` (default `{reportId}.[firm_id].yyyyMMdd`).
+The directory is always `{reportId}/{yyyy}/{MM}/{dd}/split/` from the date in the report filename.
 
 ### Landing `.ready` files (preferred)
 

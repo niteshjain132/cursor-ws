@@ -4,6 +4,6 @@
   "name": "NITE001 — CSV",
   "description": "Extensionless landing demo: NITE001.NASDAQ.20260809.ready",
   "splitColumnName": "firm_id",
-  "outputSplitFilenamePattern": "{reportId}/{yyyy}/{MM}/{dd}/split/{reportId}.[firm_id].yyyyMMdd",
+  "outputSplitFilenamePattern": "{reportId}.[firm_id].yyyyMMdd",
   "enabled": true
 }

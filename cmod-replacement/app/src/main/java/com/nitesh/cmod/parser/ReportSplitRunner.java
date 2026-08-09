@@ -104,9 +104,16 @@ public class ReportSplitRunner {
             compiled,
             firm -> {
               LocalDate date = firm.businessDate != null ? firm.businessDate : fallbackDate;
-              firm.relativePath =
-                  GcsPathBuilder.splitObjectKey(
-                      firm.reportId, date, firm.firmId + "_" + String.format("%04d", firm.subId));
+              String leaf =
+                  SplitFilenamePattern.render(
+                      SplitFilenamePattern.DEFAULT_CSV,
+                      firm.reportId,
+                      format.name(),
+                      "firm_id",
+                      firm.firmId,
+                      date,
+                      firm.subId);
+              firm.relativePath = GcsPathBuilder.splitObjectKey(firm.reportId, date, leaf);
             },
             () ->
                 new StreamingReportSplitter.SplitSink() {
