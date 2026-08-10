@@ -5,9 +5,11 @@ import com.nitesh.cmod.domain.ReportConfigEntity;
 import com.nitesh.cmod.domain.ReportConfigId;
 import com.nitesh.cmod.dto.ApiDtos.ReportConfigResponse;
 import com.nitesh.cmod.dto.ReportConfigRequest;
+import com.nitesh.cmod.dto.triggers.SplitTriggers;
 import com.nitesh.cmod.parser.ReadyFilenameParser;
 import com.nitesh.cmod.parser.ReportSplitRunner;
 import com.nitesh.cmod.parser.SplitFilenamePattern;
+import com.nitesh.cmod.parser.SplitTriggersCompiler;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.repository.ReportConfigRepository;
 import java.time.Instant;
@@ -170,6 +172,7 @@ public class ReportConfigService {
               : request.getOutputSplitFilenamePattern().trim();
       entity.setOutputSplitFilenamePattern(pattern);
       // Normalize request for stored raw JSON
+      request.setTriggers(null);
       request.setHeaderPattern(null);
       request.setBusinessDatePattern(null);
       request.setPagePattern(null);
@@ -177,14 +180,9 @@ public class ReportConfigService {
       request.setDateFormat(null);
       request.setOutputSplitFilenamePattern(pattern);
     } else {
-      entity.setHeaderPattern(request.getHeaderPattern());
-      entity.setBusinessDatePattern(request.getBusinessDatePattern());
-      entity.setPagePattern(request.getPagePattern());
-      entity.setFirmMetadataPattern(request.getFirmMetadataPattern());
-      entity.setDateFormat(
-          request.getDateFormat() == null || request.getDateFormat().isBlank()
-              ? "MM/dd/yyyy"
-              : request.getDateFormat());
+      SplitTriggersCompiler.ResolvedPatterns resolved = SplitTriggersCompiler.resolve(request);
+      SplitTriggersCompiler.applyResolvedToEntity(entity, resolved);
+      SplitTriggersCompiler.applyResolvedToRequest(request, resolved);
       entity.setSplitColumnName(null);
       entity.setOutputSplitFilenamePattern(null);
       request.setSplitColumnName(null);
@@ -250,25 +248,21 @@ public class ReportConfigService {
       return;
     }
 
-    requirePattern(request.getHeaderPattern(), "headerPattern");
-    requirePattern(request.getBusinessDatePattern(), "businessDatePattern");
-    requirePattern(request.getPagePattern(), "pagePattern");
-    requirePattern(request.getFirmMetadataPattern(), "firmMetadataPattern");
     try {
-      java.util.regex.Pattern.compile(request.getHeaderPattern());
-      java.util.regex.Pattern.compile(request.getBusinessDatePattern());
-      java.util.regex.Pattern.compile(request.getPagePattern());
-      java.util.regex.Pattern.compile(request.getFirmMetadataPattern());
+      SplitTriggersCompiler.ResolvedPatterns resolved = SplitTriggersCompiler.resolve(request);
+      java.util.regex.Pattern.compile(resolved.headerPattern());
+      java.util.regex.Pattern.compile(resolved.businessDatePattern());
+      java.util.regex.Pattern.compile(resolved.pagePattern());
+      java.util.regex.Pattern.compile(resolved.firmPattern());
+      if (resolved.dataRowPattern() != null && !resolved.dataRowPattern().isBlank()) {
+        java.util.regex.Pattern.compile(resolved.dataRowPattern());
+      }
+      java.time.format.DateTimeFormatter.ofPattern(resolved.dateFormat(), Locale.US);
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     } catch (Exception e) {
       throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Invalid regex in config: " + e.getMessage());
-    }
-  }
-
-  private static void requirePattern(String value, String field) {
-    if (value == null || value.isBlank()) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, field + " is required for TEXT/HTML/PDF configs");
+          HttpStatus.BAD_REQUEST, "Invalid regex/triggers in config: " + e.getMessage());
     }
   }
 
@@ -287,11 +281,13 @@ public class ReportConfigService {
   }
 
   private ReportConfigResponse toResponse(ReportConfigEntity e) {
+    SplitTriggers triggers = SplitTriggersCompiler.readTriggers(e.getRawJson());
     return new ReportConfigResponse(
         e.getReportId(),
         e.getFormat(),
         e.getName(),
         e.getDescription(),
+        triggers,
         e.getHeaderPattern(),
         e.getBusinessDatePattern(),
         e.getPagePattern(),

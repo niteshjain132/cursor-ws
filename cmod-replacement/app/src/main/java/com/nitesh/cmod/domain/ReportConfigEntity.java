@@ -20,20 +20,25 @@ public class ReportConfigEntity {
   @Column(length = 1024)
   private String description;
 
-  /** Regex that identifies a report header line. Required for TEXT/HTML/PDF. */
+  /**
+   * Regex that identifies a report header line. Required for TEXT/HTML/PDF when triggers are
+   * absent (also populated from {@code triggers.header} on upsert).
+   */
   @Column(length = 1024)
   private String headerPattern;
 
-  /** Capture group 1 = business date string. Required for TEXT/HTML/PDF. */
+  /** Capture group for business date. Prefer {@code triggers.businessDate}. */
   @Column(length = 1024)
   private String businessDatePattern;
 
-  /** Capture group 1 = page number. Required for TEXT/HTML/PDF. */
+  /** Capture group for page number. Prefer {@code triggers.page}. */
   @Column(length = 1024)
   private String pagePattern;
 
   /**
-   * Capture groups: 1=exchange, 2=firmId, 3=firmName, 4=profile. Required for TEXT/HTML/PDF.
+   * Firm metadata line regex. Prefer {@code triggers.firm} with a dynamic {@code fields} map.
+   * Legacy default group order when using flat fields only: 1=exchange, 2=firmId, 3=firmName,
+   * 4=profile.
    */
   @Column(length = 2048)
   private String firmMetadataPattern;

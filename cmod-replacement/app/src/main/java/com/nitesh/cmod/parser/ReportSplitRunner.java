@@ -1,6 +1,7 @@
 package com.nitesh.cmod.parser;
 
 import com.nitesh.cmod.domain.ReportConfigEntity;
+import com.nitesh.cmod.parser.format.PdfRegionLineExtractor;
 import com.nitesh.cmod.parser.format.ReportFormat;
 import com.nitesh.cmod.parser.format.ReportFormatDetector;
 import com.nitesh.cmod.parser.format.ReportLineExtractor;
@@ -11,11 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,15 +32,7 @@ public class ReportSplitRunner {
   }
 
   public StreamingReportSplitter.CompiledConfig compile(ReportConfigEntity config) {
-    DateTimeFormatter formatter =
-        DateTimeFormatter.ofPattern(config.getDateFormat(), Locale.US);
-    return new StreamingReportSplitter.CompiledConfig(
-        config.getReportId(),
-        Pattern.compile(config.getHeaderPattern()),
-        Pattern.compile(config.getBusinessDatePattern()),
-        Pattern.compile(config.getPagePattern()),
-        Pattern.compile(config.getFirmMetadataPattern()),
-        formatter);
+    return SplitTriggersCompiler.compile(config);
   }
 
   public List<SplitResult> splitToDirectory(
@@ -177,7 +167,7 @@ public class ReportSplitRunner {
                   }
                 });
 
-    try (Stream<String> lines = resolveLines(sourceFile, format)) {
+    try (Stream<String> lines = resolveLines(sourceFile, format, compiled)) {
       for (String line : (Iterable<String>) lines::iterator) {
         splitter.processLine(line);
       }
@@ -186,7 +176,19 @@ public class ReportSplitRunner {
     return results;
   }
 
-  private Stream<String> resolveLines(Path sourceFile, ReportFormat format) throws Exception {
+  private Stream<String> resolveLines(
+      Path sourceFile,
+      ReportFormat format,
+      StreamingReportSplitter.CompiledConfig compiled)
+      throws Exception {
+    if (format == ReportFormat.PDF && compiled.firmPdfRegion() != null) {
+      List<String> lines =
+          PdfRegionLineExtractor.extract(
+              sourceFile, compiled.firmPdfRegion(), compiled.headerPattern());
+      log.info(
+          "Using PDF region extractor for firm header bbox ({} lines)", lines.size());
+      return lines.stream();
+    }
     if ((format == ReportFormat.HTML || format == ReportFormat.PDF)
         && pythonSidecarClient.isEnabled()) {
       try {

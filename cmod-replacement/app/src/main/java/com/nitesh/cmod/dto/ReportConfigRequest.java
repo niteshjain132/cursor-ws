@@ -2,6 +2,7 @@ package com.nitesh.cmod.dto;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.nitesh.cmod.dto.triggers.SplitTriggers;
 import jakarta.validation.constraints.NotBlank;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -18,16 +19,34 @@ public class ReportConfigRequest {
 
   private String description;
 
-  /** Required for TEXT / HTML / PDF. Ignored for CSV. */
+  /**
+   * Preferred for TEXT / HTML / PDF: dynamic split patterns, field maps, and optional PDF
+   * coordinates. When present, flat {@code *Pattern} fields are derived from it.
+   */
+  private SplitTriggers triggers;
+
+  /**
+   * Legacy flat header regex. Required for TEXT/HTML/PDF when {@link #triggers} is absent.
+   * Ignored for CSV.
+   */
   private String headerPattern;
 
-  /** Required for TEXT / HTML / PDF. Ignored for CSV. */
+  /**
+   * Legacy flat business-date regex. Required for TEXT/HTML/PDF when {@link #triggers} is absent.
+   * Ignored for CSV.
+   */
   private String businessDatePattern;
 
-  /** Required for TEXT / HTML / PDF. Ignored for CSV. */
+  /**
+   * Legacy flat page regex. Required for TEXT/HTML/PDF when {@link #triggers} is absent. Ignored
+   * for CSV.
+   */
   private String pagePattern;
 
-  /** Groups: 1=exchange, 2=firmId, 3=firmName, 4=profile. Required for TEXT/HTML/PDF. */
+  /**
+   * Legacy firm line regex. Prefer {@code triggers.firm} with a dynamic {@code fields} map.
+   * Required for TEXT/HTML/PDF when {@link #triggers} is absent.
+   */
   private String firmMetadataPattern;
 
   private String dateFormat = "MM/dd/yyyy";
@@ -83,6 +102,14 @@ public class ReportConfigRequest {
 
   public void setDescription(String description) {
     this.description = description;
+  }
+
+  public SplitTriggers getTriggers() {
+    return triggers;
+  }
+
+  public void setTriggers(SplitTriggers triggers) {
+    this.triggers = triggers;
   }
 
   public String getHeaderPattern() {

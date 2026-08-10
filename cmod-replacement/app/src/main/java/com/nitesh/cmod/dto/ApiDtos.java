@@ -1,5 +1,6 @@
 package com.nitesh.cmod.dto;
 
+import com.nitesh.cmod.dto.triggers.SplitTriggers;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -13,6 +14,7 @@ public final class ApiDtos {
       String format,
       String name,
       String description,
+      SplitTriggers triggers,
       String headerPattern,
       String businessDatePattern,
       String pagePattern,

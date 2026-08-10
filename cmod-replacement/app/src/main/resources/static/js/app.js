@@ -1,10 +1,19 @@
 const SAMPLE_BASE = {
   reportId: "POS591",
-  headerPattern: "POS591",
-  businessDatePattern: "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
-  pagePattern: "PAGE:\\s*(\\d+)",
-  firmMetadataPattern:
-    "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
+  triggers: {
+    header: { pattern: "POS591" },
+    businessDate: {
+      pattern: "BUSINESS\\s+DATE:\\s*(\\d{2}/\\d{2}/\\d{4})",
+      group: 1,
+    },
+    page: { pattern: "PAGE:\\s*(\\d+)", group: 1 },
+    firm: {
+      pattern:
+        "Exch:\\s*(\\S+)\\s+Firm:\\s*(\\d+)\\s+(.+?)\\s+Origin:\\s*\\S+\\s+Position\\s+ACC:\\s*.+?\\s+Profile:\\s*(\\S+)",
+      fields: { exchange: 1, firmId: 2, firmName: 3, profile: 4 },
+    },
+    splitOn: "firmId",
+  },
   dateFormat: "MM/dd/yyyy",
   enabled: true,
 };
@@ -21,6 +30,40 @@ function sampleConfigFor(format) {
       inputFilenamePattern: "{reportId}.{exchange}.{yyyyMMdd}.{status}",
       outputSplitFilenamePattern: "{reportId}.[firm_id].yyyyMMdd",
       enabled: true,
+    };
+  }
+  if (format === "PDF") {
+    return {
+      reportId: "FCM001",
+      format: "PDF",
+      name: "FCM001 — PDF",
+      description:
+        "FCM001 split by Firm via triggers{}. Upload as FCM001.CME.yyyyMMdd.ready.pdf",
+      inputFilenamePattern: "{reportId}.{exchange}.{yyyyMMdd}.{status}.pdf",
+      dateFormat: "MM/dd/yyyy",
+      enabled: true,
+      triggers: {
+        header: { pattern: "FCM001" },
+        businessDate: {
+          pattern: "AS OF:\\s*(\\d{2}/\\d{2}/\\d{4})",
+          group: 1,
+          dateFormat: "MM/dd/yyyy",
+        },
+        page: { pattern: "SHEET:\\s*(\\d+)", group: 1 },
+        firm: {
+          pattern:
+            "MEMBER FIRM\\s+(?<firmId>\\d+)\\s+(?<firmName>.+?)\\s+EXCHANGE\\s+(?<exchange>\\S+)\\s+ACCOUNT TYPE\\s+(?<profile>\\S+)",
+          fields: {
+            firmId: "firmId",
+            firmName: "firmName",
+            exchange: "exchange",
+            profile: "profile",
+          },
+          pdfRegion: { x: 30, y: 730, width: 550, height: 40 },
+        },
+        splitOn: "firmId",
+        dataRow: { pattern: "^\\s*\\d{2}/\\d{2}/\\d{4}\\s+" },
+      },
     };
   }
   return {
@@ -135,10 +178,14 @@ function configToEditableJson(c) {
     }
     return base;
   }
-  base.headerPattern = c.headerPattern || "";
-  base.businessDatePattern = c.businessDatePattern || "";
-  base.pagePattern = c.pagePattern || "";
-  base.firmMetadataPattern = c.firmMetadataPattern || "";
+  if (c.triggers) {
+    base.triggers = c.triggers;
+  } else {
+    base.headerPattern = c.headerPattern || "";
+    base.businessDatePattern = c.businessDatePattern || "";
+    base.pagePattern = c.pagePattern || "";
+    base.firmMetadataPattern = c.firmMetadataPattern || "";
+  }
   base.dateFormat = c.dateFormat || "MM/dd/yyyy";
   return base;
 }

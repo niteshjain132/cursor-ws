@@ -1,5 +1,6 @@
 package com.nitesh.cmod.parser;
 
+import com.nitesh.cmod.dto.triggers.PdfBBox;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -20,6 +21,9 @@ import java.util.regex.Pattern;
  *
  * <p>When a report header arrives during buffering, it is held until the following firm metadata
  * line is seen so a firm change does not leak the next page header into the previous split.
+ *
+ * <p>Firm field capture groups are driven by {@link CompiledConfig#firmFields()} (from config {@code
+ * triggers}), not a hardcoded exchange/firmId/firmName/profile group order.
  */
 public class StreamingReportSplitter {
 
@@ -41,9 +45,21 @@ public class StreamingReportSplitter {
       String reportId,
       Pattern headerPattern,
       Pattern businessDatePattern,
+      int businessDateGroup,
+      DateTimeFormatter dateFormatter,
       Pattern pagePattern,
+      int pageGroup,
       Pattern firmMetadataPattern,
-      DateTimeFormatter dateFormatter) {}
+      Map<String, Object> firmFields,
+      String splitOn,
+      Pattern dataRowPattern,
+      PdfBBox firmPdfRegion) {
+
+    public CompiledConfig {
+      firmFields = firmFields == null ? Map.of() : Map.copyOf(firmFields);
+      splitOn = splitOn == null || splitOn.isBlank() ? "firmId" : splitOn;
+    }
+  }
 
   public static final class ActiveFirm {
     public String reportId;
@@ -140,8 +156,8 @@ public class StreamingReportSplitter {
 
     Matcher firm = config.firmMetadataPattern().matcher(line);
     if (firm.find()) {
-      String newFirmId = firm.group(2).trim();
-      if (active != null && !newFirmId.equals(active.firmId)) {
+      String newFirmKey = FirmFieldExtractor.splitKey(firm, config.splitOn(), config.firmFields());
+      if (active != null && !newFirmKey.equals(activeSplitKey())) {
         // Firm change: discard pending header from previous firm, start new with it.
         flushActive();
         startFirm(firm, line, true);
@@ -164,15 +180,30 @@ public class StreamingReportSplitter {
     }
   }
 
+  private String activeSplitKey() {
+    if (active == null) {
+      return "";
+    }
+    return switch (config.splitOn()) {
+      case "firmName" -> active.firmName == null ? "" : active.firmName;
+      case "exchange" -> active.exchange == null ? "" : active.exchange;
+      case "profile" -> active.profile == null ? "" : active.profile;
+      default -> active.firmId == null ? "" : active.firmId;
+    };
+  }
+
   private void startFirm(Matcher firm, String firstLine, boolean includePendingHeader)
       throws Exception {
     active = new ActiveFirm();
     active.reportId = config.reportId();
     active.businessDate = currentBusinessDate;
-    active.exchange = firm.group(1).trim();
-    active.firmId = firm.group(2).trim();
-    active.firmName = firm.group(3).trim();
-    active.profile = firm.group(4).trim();
+    active.exchange = FirmFieldExtractor.extract(firm, "exchange", config.firmFields());
+    active.firmId = FirmFieldExtractor.extract(firm, "firmId", config.firmFields());
+    active.firmName = FirmFieldExtractor.extract(firm, "firmName", config.firmFields());
+    active.profile = FirmFieldExtractor.extract(firm, "profile", config.firmFields());
+    if (active.firmId == null || active.firmId.isBlank()) {
+      active.firmId = FirmFieldExtractor.splitKey(firm, config.splitOn(), config.firmFields());
+    }
     active.pageCount = 1;
     active.recordCount = 0;
     active.subId = subIdByFirm.merge(active.firmId, 1, Integer::sum);
@@ -217,15 +248,24 @@ public class StreamingReportSplitter {
   private void extractHeaderFields(String line) {
     Matcher dateMatcher = config.businessDatePattern().matcher(line);
     if (dateMatcher.find()) {
-      currentBusinessDate = LocalDate.parse(dateMatcher.group(1), config.dateFormatter());
+      int g = config.businessDateGroup();
+      if (g >= 0 && g <= dateMatcher.groupCount()) {
+        currentBusinessDate = LocalDate.parse(dateMatcher.group(g), config.dateFormatter());
+      }
     }
     Matcher pageMatcher = config.pagePattern().matcher(line);
     if (pageMatcher.find()) {
-      currentPage = Integer.parseInt(pageMatcher.group(1));
+      int g = config.pageGroup();
+      if (g >= 0 && g <= pageMatcher.groupCount()) {
+        currentPage = Integer.parseInt(pageMatcher.group(g));
+      }
     }
   }
 
-  private static boolean looksLikeDataRow(String line) {
+  private boolean looksLikeDataRow(String line) {
+    if (config.dataRowPattern() != null) {
+      return config.dataRowPattern().matcher(line).find();
+    }
     String trimmed = line.trim();
     if (trimmed.isEmpty()) {
       return false;

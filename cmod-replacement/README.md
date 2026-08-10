@@ -190,17 +190,57 @@ Configs are keyed by `(reportId, format)`. Fields depend on format.
 
 ### TEXT / HTML / PDF
 
+Prefer a `triggers` object so each report defines its own split patterns and capture-group mappings (field order is **not** hardcoded).
+
 | Field | Required | Notes |
 |-------|----------|-------|
-| `reportId` | yes | Logical report type, e.g. `POS591` |
+| `reportId` | yes | Logical report type, e.g. `POS591`, `FCM001` |
 | `format` | yes | `TEXT`, `HTML`, or `PDF` |
 | `name` | no | Display name |
-| `headerPattern` | yes | Header marker regex |
-| `businessDatePattern` | yes | Capture group 1 = date |
-| `pagePattern` | yes | Capture group 1 = page |
-| `firmMetadataPattern` | yes | Groups: exchange, firmId, firmName, profile |
-| `dateFormat` | no | Default `MM/dd/yyyy` |
+| `triggers` | preferred | Dynamic patterns (see below). When set, flat `*Pattern` fields are derived from it. |
+| `headerPattern` | legacy | Header marker regex (required if `triggers` absent) |
+| `businessDatePattern` | legacy | Capture group for date (required if `triggers` absent) |
+| `pagePattern` | legacy | Capture group for page (required if `triggers` absent) |
+| `firmMetadataPattern` | legacy | Firm line regex (required if `triggers` absent). Legacy default groups: exchange, firmId, firmName, profile |
+| `dateFormat` | no | Default `MM/dd/yyyy` (overridable per `triggers.businessDate.dateFormat`) |
+| `inputFilenamePattern` | no | Landing filename pattern |
 | `enabled` | no | Default `true` |
+
+#### `triggers` shape
+
+```json
+"triggers": {
+  "header": { "pattern": "FCM001" },
+  "businessDate": {
+    "pattern": "AS OF:\\s*(\\d{2}/\\d{2}/\\d{4})",
+    "group": 1,
+    "dateFormat": "MM/dd/yyyy"
+  },
+  "page": { "pattern": "SHEET:\\s*(\\d+)", "group": 1 },
+  "firm": {
+    "pattern": "MEMBER FIRM\\s+(?<firmId>\\d+)\\s+(?<firmName>.+?)\\s+EXCHANGE\\s+(?<exchange>\\S+)\\s+ACCOUNT TYPE\\s+(?<profile>\\S+)",
+    "fields": {
+      "firmId": "firmId",
+      "firmName": "firmName",
+      "exchange": "exchange",
+      "profile": "profile"
+    },
+    "pdfRegion": { "x": 30, "y": 730, "width": 550, "height": 40 }
+  },
+  "splitOn": "firmId",
+  "dataRow": { "pattern": "^\\s*\\d{2}/\\d{2}/\\d{4}\\s+" },
+  "pdfRegions": {
+    "firmHeader": { "x": 30, "y": 730, "width": 550, "height": 40 }
+  }
+}
+```
+
+- `firm.fields` maps logical names to a capture-group **index** (number) or **named group** (string).
+- `splitOn` chooses which firm field keys a new split (default `firmId`).
+- `dataRow` replaces the built-in “looks like a data row” heuristic when set.
+- `firm.pdfRegion` / `pdfRegions.firmHeader` (PDF points, origin bottom-left) optionally extract firm-header text from a bbox before full-page text.
+
+Sample: `samples/fcm001_config_pdf.json` + `samples/fcm001_multi_firm.txt`. Landing name for the attached report: rename `FCM001.CME.20260810.pdf` → `FCM001.CME.20260810.ready.pdf`.
 
 ### CSV
 

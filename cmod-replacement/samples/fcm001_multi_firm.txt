@@ -1,0 +1,27 @@
+FCM001                  FUTURES COMMISSION MERCHANT STATEMENT                  AS OF: 08/10/2026                  SHEET: 1
+ MEMBER FIRM 001 ACME CLEARING SERVICES  EXCHANGE CME  ACCOUNT TYPE CUST
+--------------------------------------------------------------------------------------------------------------
+ TRADE DATE  BUY/SELL  QTY      PRICE       CONTRACT                 ACCOUNT
+ 08/10/2026  B         20       5250.50     ES SEP26                 001-100
+ 08/10/2026  S         8        5251.25     ES SEP26                 001-100
+--------------------------------------------------------------------------------------------------------------
+ *** CONTRACT TOTALS ***
+ ES SEP26  BUY 20  SELL 8  NET LONG 12
+--------------------------------------------------------------------------------------------------------------
+FCM001                  FUTURES COMMISSION MERCHANT STATEMENT                  AS OF: 08/10/2026                  SHEET: 2
+ MEMBER FIRM 001 ACME CLEARING SERVICES  EXCHANGE CME  ACCOUNT TYPE CUST
+--------------------------------------------------------------------------------------------------------------
+ 08/10/2026  B         5        412.00      NQ SEP26                 001-200
+ *** PRODUCT TOTALS ***
+ EQUITY INDEX NET LONG 17
+--------------------------------------------------------------------------------------------------------------
+FCM001                  FUTURES COMMISSION MERCHANT STATEMENT                  AS OF: 08/10/2026                  SHEET: 3
+ MEMBER FIRM 445 CANTOR FITZGERALD  EXCHANGE CME  ACCOUNT TYPE CUST
+--------------------------------------------------------------------------------------------------------------
+ TRADE DATE  BUY/SELL  QTY      PRICE       CONTRACT                 ACCOUNT
+ 08/10/2026  B         100      98.50       ZN SEP26                 445-010
+ 08/10/2026  S         40       98.55       ZN SEP26                 445-010
+--------------------------------------------------------------------------------------------------------------
+ *** CONTRACT TOTALS ***
+ ZN SEP26  BUY 100  SELL 40  NET LONG 60
+--------------------------------------------------------------------------------------------------------------
